@@ -223,7 +223,7 @@ async def build_fleet_cards(
         dps_by_machine.setdefault(data_point.machine_id, []).append(data_point)
 
     all_dp_ids = [data_point.id for data_point in data_points]
-    latest_map = await latest_values_for_data_points(session, all_dp_ids)
+    latest_map = await latest_values_for_data_points(session, all_dp_ids, now=resolved_now)
     profile_map = await load_drift_profiles_for_data_points(session, all_dp_ids)
     open_map = await open_alarms_for_machines(session, loaded_ids)
     stream = await build_stream_status(session, now=resolved_now)

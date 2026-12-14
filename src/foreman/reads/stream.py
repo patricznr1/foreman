@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from foreman.db.models import DataPoint, Reading
@@ -71,12 +71,18 @@ def classify_stream(
 async def latest_source_reading(
     session: AsyncSession, *, source: str = SIM_SOURCE
 ) -> datetime | None:
-    """Jüngster `readings`-Stempel über alle Datenpunkte einer Quelle (oder None)."""
+    """Jüngster `readings`-Stempel über alle Datenpunkte einer Quelle (oder None).
+
+    Bewusst `ORDER BY time DESC LIMIT 1` statt `max(time)`: TimescaleDB liest die
+    Chunks dann vom jüngsten her und hört beim ersten Treffer auf. `max()` über den
+    Join zwingt dagegen alle Chunks durch die Aggregation, komprimierte eingeschlossen.
+    """
     latest: datetime | None = await session.scalar(
-        select(func.max(Reading.time))
-        .select_from(Reading)
+        select(Reading.time)
         .join(DataPoint, Reading.data_point_id == DataPoint.id)
         .where(DataPoint.source == source)
+        .order_by(Reading.time.desc())
+        .limit(1)
     )
     return latest
 

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,6 +41,10 @@ EVENT_CHAIN_REASONER = "event_chain"
 # Obergrenze der zurückgegebenen Trend-Punkte (7 Tage Minuten-Auflösung) — bremst
 # die Abruf-Last gegen Drittsysteme (Brief §5: sinnvolle Abruf-Limits).
 MAX_READING_POINTS = 10_080
+# Suchfenster für den jüngsten Wert je Datenpunkt, von eng nach weit (danach ohne
+# Grenze). Bei tickendem Eingang (Takt 60 s) trifft schon das erste Fenster alle
+# Datenpunkte; die weiteren Stufen fangen einen gestoppten Eingang ab.
+LATEST_VALUE_WINDOWS: tuple[timedelta, ...] = (timedelta(days=1), timedelta(days=7))
 
 
 @dataclass(frozen=True)
@@ -277,29 +281,60 @@ async def load_drift_profiles_for_data_points(
     return {profile.data_point_id: profile for profile in result}
 
 
+async def _latest_values_since(
+    session: AsyncSession, data_point_ids: Sequence[int], since: datetime | None
+) -> dict[int, LatestValue]:
+    """Jüngster readings_1m-Bucket je Datenpunkt, optional ab `since` (eine Abfrage)."""
+    sql = (
+        "SELECT DISTINCT ON (data_point_id) data_point_id, bucket, last_value "
+        "FROM readings_1m "
+        "WHERE data_point_id = ANY(:dp_ids) "
+    )
+    params: dict[str, object] = {"dp_ids": list(data_point_ids)}
+    if since is not None:
+        sql += "AND bucket >= :since "
+        params["since"] = since
+    sql += "ORDER BY data_point_id, bucket DESC"
+    # ORM-Ausnahme: readings_1m ist eine Continuous-Aggregate-Sicht ohne ORM-Modell, DISTINCT ON ohne portable Core-Form
+    stmt = text(sql)
+    rows = (await session.execute(stmt, params)).all()
+    return {
+        data_point_id: LatestValue(value=last_value, at=ensure_utc(bucket))
+        for data_point_id, bucket, last_value in rows
+    }
+
+
 async def latest_values_for_data_points(
-    session: AsyncSession, data_point_ids: Sequence[int]
+    session: AsyncSession, data_point_ids: Sequence[int], *, now: datetime | None = None
 ) -> dict[int, LatestValue]:
     """Jüngster Wert JE DATENPUNKT (last_value des neuesten readings_1m-Buckets).
 
-    EINE Abfrage über die Minuten-Aggregat-Sicht (`DISTINCT ON` je Datenpunkt, neuester
-    Bucket zuerst) — günstig, kein Full-Scan, kein N+1 für eine ganze Maschine/Flotte.
+    Gestufte Suche über die Minuten-Aggregat-Sicht: zuerst nur im jüngsten Fenster
+    (der Normalfall bei tickendem Eingang — die Abfrage berührt nur die neuesten
+    Chunks), dann nur für die noch fehlenden Datenpunkte im breiteren Fenster, zuletzt
+    ohne Grenze. Ohne Zeitgrenze liest `DISTINCT ON` die ganze Sicht samt Sortierung
+    (auf der Vorführinstanz zweistellige Sekunden für die Flotte); die letzte Stufe
+    läuft deshalb nur für Datenpunkte, die eine Woche lang keinen Wert hatten. Ihre
+    Kosten wachsen mit den Zeilen dieser Datenpunkte: Für einen nie beschriebenen
+    Datenpunkt ist sie billig (Index-Treffer leer), teuer nur für einen mit langer
+    Historie, der seit über einer Woche schweigt.
     Datenpunkte ohne Readings fehlen im Ergebnis (ehrlich leer — die Karte zeigt dann
     keinen Wert, statt einen zu erfinden).
     """
     if not data_point_ids:
         return {}
-    stmt = text(
-        "SELECT DISTINCT ON (data_point_id) data_point_id, bucket, last_value "
-        "FROM readings_1m "
-        "WHERE data_point_id = ANY(:dp_ids) "
-        "ORDER BY data_point_id, bucket DESC"
-    )
-    rows = (await session.execute(stmt, {"dp_ids": list(data_point_ids)})).all()
-    return {
-        data_point_id: LatestValue(value=last_value, at=ensure_utc(bucket))
-        for data_point_id, bucket, last_value in rows
-    }
+    # Naives `now` eines Aufrufers als UTC lesen — gegen timestamptz nie tz-gemischt.
+    resolved_now = ensure_utc(now) if now is not None else datetime.now(UTC)
+    found: dict[int, LatestValue] = {}
+    missing = list(data_point_ids)
+    windows: tuple[timedelta | None, ...] = (*LATEST_VALUE_WINDOWS, None)
+    for window in windows:
+        since = resolved_now - window if window is not None else None
+        found.update(await _latest_values_since(session, missing, since))
+        missing = [dp_id for dp_id in missing if dp_id not in found]
+        if not missing:
+            break
+    return found
 
 
 async def load_readings(

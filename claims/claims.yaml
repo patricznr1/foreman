@@ -2,7 +2,7 @@
 schema_version: 1
 projekt: "foreman"
 produkt: "FOREMAN"
-stand: "2026-09-14"
+stand: "2026-12-14"
 claims:
   # ──────────────────────────────────────────────────────────────────────
   # Bauzustand der Plattform
@@ -4162,3 +4162,32 @@ claims:
       Aussage über zwanzig gleichzeitig ausgelöste Analysen — dort begrenzt das
       Modellbudget, nicht der Server. Und alle Sitzungen laufen unter einem
       geteilten Konto: Was eine Person quittiert oder schreibt, sehen alle.
+
+  - id: "C-129"
+    aussage: "Mit Zeitfenster sinkt die Abfrage der jüngsten Werte der ganzen Flotte auf der Vorführinstanz von rund 40 s auf rund 0,14 s."
+    status: "gemessen"
+    wert: "Jüngster Wert, 71 Datenpunkte: 40 650 ms ohne Grenze (17 797 144 Zeilen gelesen, Sortierung auf Platte), 137 ms mit 24-h-Fenster; eine Maschine ohne Grenze 3 517 ms. Stream-Stempel: max() über den Join 1 676 ms, ORDER BY time DESC LIMIT 1 56 ms, bei nur über 30 Tage alter Historie 27 ms"
+    bedingung: >-
+      Erhoben am 14.12.2026 gegen die Datenbank der Vorführinstanz auf dem
+      eigenen Server (TimescaleDB im Compose-Projekt foreman, 12 Maschinen,
+      71 Datenpunkte, Rohdaten ab 14.09.2026, 92 Chunks davon 83 komprimiert,
+      readings_1m mit Echtzeit-Aggregation). Gemessen mit psql direkt im
+      Datenbank-Container: die alten Formen mit EXPLAIN (ANALYZE), die neuen mit
+      \timing. Jede Form einmal, kalt bzw. warm nicht kontrolliert, während der
+      Live-Worker weiterlief. NICHT gemessen: die Antwortzeit der Seiten im
+      Browser nach dem Ausrollen und die Last durch offene WebSocket-Abos.
+    datum: "2026-12-14"
+    fundstelle:
+      - "Eigener Lauf 14.12.2026, Diagnose-Skript foreman_diag.sh (EXPLAIN ANALYZE) und foreman_varianten.sh (\\timing), beide nur lesend"
+      - "src/foreman/reads/queries.py (latest_values_for_data_points), src/foreman/reads/stream.py (latest_source_reading)"
+    geltung: "gueltig"
+    freigabe:
+      - "intern"
+      - "fach"
+    bemerkung: >-
+      Anlass: Maschinenübersicht und Maschinendetail luden auf der Vorführinstanz
+      spürbar lange, und die Datenbank lag im Leerlauf bei rund 146 % CPU. Die
+      Ursache war die fehlende Zeitgrenze, nicht der Server. Die gemessenen
+      Zeiten der neuen Formen gelten für einen tickenden Eingang. Bei einem
+      Eingang, der länger als eine Woche steht, läuft für die betroffenen
+      Datenpunkte wieder die unbegrenzte Stufe.
