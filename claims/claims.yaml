@@ -4191,3 +4191,28 @@ claims:
       Zeiten der neuen Formen gelten für einen tickenden Eingang. Bei einem
       Eingang, der länger als eine Woche steht, läuft für die betroffenen
       Datenpunkte wieder die unbegrenzte Stufe.
+
+  - id: "C-130"
+    aussage: "Nach dem Ausrollen braucht die Abfrage der jüngsten Werte der ganzen Flotte auf der Vorführinstanz rund 0,2 s, die Datenbank liegt im Leerlauf unter 1 % CPU."
+    status: "gemessen"
+    wert: "Stufe 1 (1 Tag), 71 Datenpunkte: 263, 228 und 221 ms in drei Läufen; 0 Datenpunkte ohne Wert im letzten Tag, Stufe 2 und 3 laufen nicht. Stream-Stempel per LIMIT 1: 2,2, 2,1 und 1,9 ms. CPU des Datenbank-Containers 0,90 % (vorher rund 146 %, C-129)"
+    bedingung: >-
+      Erhoben am 14.12.2026 kurz nach dem Ausrollen von Commit 9262491 (PR 212)
+      gegen die Datenbank der Vorführinstanz auf dem eigenen Server, mit psql
+      direkt im Datenbank-Container per EXPLAIN (ANALYZE), Execution Time. Die
+      Liste der Datenpunkte kam aus einer Unterabfrage auf data_points, nicht
+      als gebundener Parameter wie im Backend. CPU per docker stats als
+      Einzelwert, während Backend und Live-Worker liefen. NICHT gemessen: die
+      Antwortzeit der Seiten im Browser.
+    datum: "2026-12-14"
+    fundstelle:
+      - "Eigener Lauf 14.12.2026, Skript foreman_nachmessen.sh, nur lesend"
+      - "src/foreman/reads/queries.py (latest_values_for_data_points), src/foreman/reads/stream.py (latest_source_reading)"
+    geltung: "gueltig"
+    freigabe:
+      - "intern"
+      - "fach"
+    bemerkung: >-
+      Wirkungsmessung zu C-129 im Betrieb. Die rund 0,14 s aus C-129 waren ein
+      Einzellauf mit 24-h-Fenster; die etwas höheren Werte hier liegen im
+      Rahmen der Streuung und der Unterabfrage.

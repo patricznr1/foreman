@@ -110,6 +110,7 @@ Stand: 2026-12-14
 | C-127 | Jede Route der Schnittstelle mit Ressourcenbezug stellt den Aufrufer fest und wendet seinen Sichtbereich an; die Übergangsliste offener Routen ist leer. | gemessen | 0 von 47 geprüften Routen ohne Aufrufer-Feststellung; 0 von 37 Routen mit Ressourcen-Kennung ohne Sichtbereich (2 begründete Ausnahmen); Übergangsliste leer | 2026-09-07 | gueltig | intern, fach |
 | C-128 | Die Vorführinstanz bedient zwanzig gleichzeitige Anmeldungen mit anschliessenden Lesezugriffen ohne einen einzigen Fehler; die Anmeldung ist unter Gleichzeitigkeit der langsamste Schritt. | gemessen | 20 gleichzeitige Sitzungen, 80 Aufrufe, 0 Fehler; Anmeldung p50 4,2 s / p95 4,9 s, Übersicht p50 1,6 s, Maschinen- und Alarmliste p50 unter 0,3 s; bei 1 Sitzung Anmeldung 0,39 s, bei 5 Sitzungen 1,3 s | 2026-09-14 | gueltig | intern, fach |
 | C-129 | Mit Zeitfenster sinkt die Abfrage der jüngsten Werte der ganzen Flotte auf der Vorführinstanz von rund 40 s auf rund 0,14 s. | gemessen | Jüngster Wert, 71 Datenpunkte: 40 650 ms ohne Grenze (17 797 144 Zeilen gelesen, Sortierung auf Platte), 137 ms mit 24-h-Fenster; eine Maschine ohne Grenze 3 517 ms. Stream-Stempel: max() über den Join 1 676 ms, ORDER BY time DESC LIMIT 1 56 ms, bei nur über 30 Tage alter Historie 27 ms | 2026-12-14 | gueltig | intern, fach |
+| C-130 | Nach dem Ausrollen braucht die Abfrage der jüngsten Werte der ganzen Flotte auf der Vorführinstanz rund 0,2 s, die Datenbank liegt im Leerlauf unter 1 % CPU. | gemessen | Stufe 1 (1 Tag), 71 Datenpunkte: 263, 228 und 221 ms in drei Läufen; 0 Datenpunkte ohne Wert im letzten Tag, Stufe 2 und 3 laufen nicht. Stream-Stempel per LIMIT 1: 2,2, 2,1 und 1,9 ms. CPU des Datenbank-Containers 0,90 % (vorher rund 146 %, C-129) | 2026-12-14 | gueltig | intern, fach |
 
 ## Nicht verwendbar
 
@@ -145,17 +146,17 @@ Diese Einträge tragen heute nicht. Sie bleiben stehen und werden nie gelöscht.
 
 ## Zählung
 
-Einträge gesamt: 127
+Einträge gesamt: 128
 
 Nach Status:
 
-- gemessen: 120
+- gemessen: 121
 - geschaetzt: 1
 - geplant: 3
 - konzipiert: 3
 
 Nach Geltung:
 
-- gueltig: 102
+- gueltig: 103
 - ueberholt: 25
 - ungeprueft: 0
