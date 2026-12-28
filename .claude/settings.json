@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python .claude/hooks/pre-push-walkthrough.py"
+            "command": "python \"${CLAUDE_PROJECT_DIR}/.claude/hooks/pre-push-walkthrough.py\""
           }
         ]
       }

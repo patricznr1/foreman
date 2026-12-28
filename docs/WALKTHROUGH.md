@@ -6,7 +6,7 @@
 
 **Stand:** 2026-09-07 · Enthält das F2-Fundament (Skeleton, Schema, Migrationen, Auth, Datenschutz, Substrat-Smoke), F3 (Datenakquise & Adapterschicht), F4 (Drift-Reasoner), F-LLM (Modell-Gateway), F6 (Ereignisketten-Reasoner), F-SEM (semantische Notiz-Suche und Archiv über vier Quellen), F-PRED (Ausfallvorhersage), F-REC (LLM-Werker-Empfehlung), F7 (MCP-Schnittstelle), F5 (Dashboard-Backend und Live-Push), F5-FE (die gebauten Sektionen A–E, H–J samt Maschinenkarte und 3D-Synoptik), Sektion I (Audit-Trail und Topologie, Backend und Frontend), die Spiegelung ins Gedächtnis (seit August 2026), das Aussagen-Register und den Betrieb der Vorführinstanz auf Railway. Nicht gebaut und hier nur benannt: der vierte Reasoner (Wartungszyklen) und die Sektionen F (Wartung) und G (Belastung).
 
-> **Wo die Spielregel trägt:** Der Push-Hook `.claude/hooks/pre-push-walkthrough.py` sperrt seit dem 07.09.2026 jeden `git push`, der Anwendungscode ohne Nachtrag in diesem Dokument mitbringt — mit dem Ausweg `# Walkthrough-Ausnahme: <grund>` für Änderungen, die nichts Neues erklären. Anlass: zwanzig Code-Commits zwischen dem 28.08. und dem 07.09.2026, kein einziger Nachtrag.
+> **Wo die Spielregel trägt:** Der Push-Hook `.claude/hooks/pre-push-walkthrough.py` sperrt seit dem 07.09.2026 jeden `git push`, der Anwendungscode ohne Nachtrag in diesem Dokument mitbringt — mit dem Ausweg `# Walkthrough-Ausnahme: <grund>` für Änderungen, die nichts Neues erklären. Seit dem 28.12.2026 zählt auch ein Commit mit, der im selben Befehl vor dem Push entsteht. Anlass: zwanzig Code-Commits zwischen dem 28.08. und dem 07.09.2026, kein einziger Nachtrag.
 
 ---
 
