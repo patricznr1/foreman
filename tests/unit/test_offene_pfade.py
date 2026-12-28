@@ -13,7 +13,7 @@ nicht still übersprungen.
 from __future__ import annotations
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import iter_route_contexts
 from httpx import ASGITransport, AsyncClient
 
 from foreman.config import Settings
@@ -92,7 +92,8 @@ async def test_options_auf_einem_offenen_pfad_bleibt_offen(entwicklungs_app) -> 
 
 
 def _pfade(app) -> set[str]:
-    return {r.path for r in app.routes} | {r.path for r in app.routes if isinstance(r, APIRoute)}
+    # Flach gelesen: eingebundene Router stehen in `app.routes` als eigene Einträge.
+    return {r.path for r in iter_route_contexts(app.routes)}
 
 
 def test_die_doku_ist_im_betrieb_nicht_ausgeliefert() -> None:
