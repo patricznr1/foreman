@@ -30,7 +30,7 @@ solcher Eintrag wieder verschwindet, sobald er erledigt ist.
 import inspect
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 
 from foreman.config import Settings
 from foreman.main import create_app
@@ -125,11 +125,17 @@ UEBERGANG_OFFEN: set[str] = set()
 
 @pytest.fixture(scope="module")
 def app_routen(test_settings: Settings):
-    """Die real gebaute App — ohne Datenbank, ohne Lifespan."""
-    return list(create_app(test_settings).routes)
+    """Die real gebaute App — ohne Datenbank, ohne Lifespan.
+
+    FastAPI führt eingebundene Router in `app.routes` als eigene Einträge.
+    `iter_route_contexts` liefert jede Route einzeln, mit vollem Pfad und den
+    Abhängigkeiten, die der Router beisteuert. Die rohe Liste gefiltert, sähe
+    die Prüfung keine einzige API-Route.
+    """
+    return list(iter_route_contexts(create_app(test_settings).routes))
 
 
-def _dependency_namen(route: APIRoute) -> set[str]:
+def _dependency_namen(route: RouteContext) -> set[str]:
     """Alle Dependency-Namen einer Route, auch geschachtelte."""
     namen: set[str] = set()
     offen = list(route.dependant.dependencies)
@@ -147,7 +153,7 @@ def _dependency_namen(route: APIRoute) -> set[str]:
     return namen
 
 
-def _kennungen_im_rumpf(route: APIRoute) -> set[str]:
+def _kennungen_im_rumpf(route: RouteContext) -> set[str]:
     """Ressourcen-Kennungen aus den Feldern der Pydantic-Rumpfschemata.
 
     Notwendig, weil eine Kennung nicht in der Signatur stehen muss: Kommt sie im
@@ -173,16 +179,16 @@ def _kennungen_im_rumpf(route: APIRoute) -> set[str]:
     return treffer
 
 
-def _kennung(route: APIRoute) -> str:
+def _kennung(route: RouteContext) -> str:
     methoden = sorted(route.methods & GEPRUEFTE_METHODEN)
     return f"{methoden[0]} {route.path}" if methoden else route.path
 
 
-def _zu_pruefen(routen) -> list[APIRoute]:
+def _zu_pruefen(routen) -> list[RouteContext]:
     return [
         r
         for r in routen
-        if isinstance(r, APIRoute)
+        if isinstance(r.original_route, APIRoute)
         and (r.methods & GEPRUEFTE_METHODEN)
         and r.path not in AUSGENOMMEN
     ]
@@ -210,6 +216,22 @@ def test_aufbau_der_pruefung_traegt(app_routen):
         "Entweder sind die Namen falsch geschrieben oder die Auflösung greift "
         "nicht — in beiden Fällen wäre der Hauptprüfung nicht zu trauen."
     )
+
+
+def test_die_pruefung_sieht_jede_route_des_schemas(app_routen, test_settings: Settings):
+    """Nicht irgendeine Route, sondern jede.
+
+    Das Schema baut FastAPI selbst. Fehlt hier eine Route, die dort steht, prüft
+    sie auch unten niemand — und alle Aussagen blieben trotzdem grün.
+    """
+    schema = create_app(test_settings).openapi()["paths"]
+    im_schema = {(m.upper(), pfad) for pfad, aufrufe in schema.items() for m in aufrufe}
+    gesehen = {
+        (m, r.path) for r in app_routen if isinstance(r.original_route, APIRoute) for m in r.methods
+    }
+    assert im_schema, "❌ Das Schema führt keine Route — Aufbau kaputt."
+    fehlend = sorted(im_schema - gesehen)
+    assert not fehlend, f"❌ Die Prüfung sieht diese Routen nicht: {fehlend}"
 
 
 def test_keine_neue_route_ohne_scope(app_routen):
@@ -291,12 +313,14 @@ def test_die_scope_ausnahmen_gibt_es_noch(app_routen):
 # ──────────────────────────────────────────────────────────────────────
 
 
-def _offene_routen(routen) -> list[APIRoute]:
+def _offene_routen(routen) -> list[RouteContext]:
     """Die Routen, die `AUSGENOMMEN` freistellt — `_zu_pruefen` filtert sie heraus."""
     return [
         r
         for r in routen
-        if isinstance(r, APIRoute) and (r.methods & GEPRUEFTE_METHODEN) and r.path in AUSGENOMMEN
+        if isinstance(r.original_route, APIRoute)
+        and (r.methods & GEPRUEFTE_METHODEN)
+        and r.path in AUSGENOMMEN
     ]
 
 
