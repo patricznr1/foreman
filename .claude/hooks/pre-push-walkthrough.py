@@ -11,28 +11,37 @@
 #         zählt, ist der Stand, der das Haus verlässt. Dieselbe Stelle, an der
 #         auch die Registerzahlen geprüft werden (GROUND_TRUTH §23.1).
 #  Was zählt: nur Committetes, und zwar auf dem Ref, den der Push trägt — die
-#         Refspec (`origin feature/x`, `HEAD~1:refs/heads/y`, `--all`), sonst HEAD.
-#         Löschungen (`--delete`, `:ref`) und `--tags` tragen keinen Zweig. Eine
-#         offene Änderung am WALKTHROUGH ist kein Nachtrag (die Meldung sagt das),
-#         offener Anwendungscode kein Grund zu sperren. Das Repo ist das, in dem
-#         der Push läuft: `-C <pfad>` / `--work-tree` zählen, nicht nur `cwd`.
+#         Refspec (`origin feature/x`, `HEAD~1:refs/heads/y`, `--repo=origin x`,
+#         `--all`), sonst HEAD. Löschungen (`--delete`, `:ref`) und `--tags`
+#         tragen keinen Zweig. Eine offene Änderung am WALKTHROUGH ist kein
+#         Nachtrag (die Meldung sagt das), offener Anwendungscode kein Grund zu
+#         sperren. Das Repo ist das, in dem der Push läuft: ein `cd` im selben
+#         Befehl wird mitgeführt, git-Optionen (`-C`, `--git-dir`, `--work-tree`)
+#         gehen unverändert an jeden git-Aufruf — nicht nur `cwd`. Ein `git add` und
+#         `git commit` im selben Befehl vor dem Push zählt mit: Der Hook läuft vor
+#         dem Befehl, HEAD kennt diesen Commit noch nicht. Einen Ref, den es (noch)
+#         nicht gibt (`$B`, `$(git branch …)`, ein eben angelegter Zweig), liest er
+#         als HEAD.
 #  Wie ein Push erkannt wird: je Teilbefehl, an seiner Form. Getrennt wird an
 #         && || ; | & ( ) ` und Zeilenumbruch ausserhalb von Anführungszeichen;
 #         Backslash ist Escape und Zeilenfortsetzung; Kommentare hinter # und
-#         Heredoc-Rümpfe (<<EOF … EOF) sind keine Befehle. Vor dem Programm dürfen
-#         Variablenzuweisungen (GIT_TERMINAL_PROMPT=0) und Schlüsselwörter (if, !,
-#         do) stehen; Vorschalter (timeout, sudo, env, command, winpty …) und
-#         Schalen (sh -c "…", cmd /c …) werden aufgelöst. Erkannt wird `git`
-#         (auch als Pfad oder git.exe), davor beliebige git-Optionen, dann `push`.
-#         Ein Trockenlauf stellt nur seinen Teilbefehl frei, und wie bei git
-#         gewinnt die letzte Option (`--no-dry-run`); -h/--help pushen nichts.
-#         Dieselbe Bauart wie die Zerlegung in AEOS, hier ohne Abhängigkeit,
-#         damit der Hook ohne .venv läuft.
+#         Heredoc-Rümpfe (<<EOF … EOF) sind keine Befehle, Umleitungen keine
+#         Argumente. Vor dem Programm dürfen Variablenzuweisungen
+#         (GIT_TERMINAL_PROMPT=0) und Schlüsselwörter (if, !, do) stehen;
+#         Vorschalter (timeout, sudo, env, command, winpty …) und Schalen
+#         (sh -c "…", cmd /c …) werden aufgelöst. Erkannt wird `git` (auch als
+#         Pfad oder git.exe), davor beliebige git-Optionen, dann `push`. Ein
+#         Trockenlauf stellt nur seinen Teilbefehl frei, und wie bei git gewinnt
+#         die letzte Option (`--no-dry-run`); -h/--help pushen nichts. Dieselbe
+#         Bauart wie die Zerlegung in AEOS, hier ohne Abhängigkeit, damit der
+#         Hook ohne .venv läuft.
 #  Grenzen, bewusst: ein git-Alias (`-c alias.p=push p`), ein Push aus Python
 #         (subprocess) oder mit `push` aus stdin (`echo push | xargs git`) wird
-#         nicht gesehen; ein WALKTHROUGH-Commit zählt an der Berührung, nicht am
-#         Inhalt; ist keine Basis zu main bestimmbar (fremdes Remote, Orphan),
-#         lässt der Hook durch. Belegt von drei Skeptikern am 07.09.2026.
+#         nicht gesehen; nach `git switch` im selben Befehl gilt noch der alte
+#         HEAD; Dateien, die derselbe Befehl erst schreibt, kennt der Hook nicht; ein
+#         WALKTHROUGH-Commit zählt an der Berührung, nicht am Inhalt; ist keine
+#         Basis zu main bestimmbar (fremdes Remote, Orphan), lässt der Hook durch.
+#         Belegt von drei Skeptikern, Greptile und der AEOS-Messlatte, 07.09.2026.
 #  Ausweg: `# Walkthrough-Ausnahme: <grund>` im Push-Befehl — sichtbar im
 #         Transkript, damit die Ausnahme eine Entscheidung ist und kein Vergessen.
 #  Architektur-Einordnung: Projekt-Hook (Claude Code PreToolUse, Bash). Kein
@@ -68,7 +77,17 @@ GIT_OPTION_MIT_WERT = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--exec-path", "--namespace", "--config-env"}
 )
 # Push-Optionen mit eigenem Wert — damit der Wert nicht als Refspec gilt.
-PUSH_OPTION_MIT_WERT = frozenset({"-o", "--push-option", "--repo", "--receive-pack", "--exec"})
+PUSH_OPTION_MIT_WERT = frozenset(
+    {"-o", "--push-option", "--repo", "--receive-pack", "--exec", "--recurse-submodules"}
+)
+# Commit-Optionen mit eigenem Wert — damit der Wert nicht als Pfad gilt.
+COMMIT_OPTION_MIT_WERT = frozenset(
+    {
+        *("-m", "--message", "-F", "--file", "-C", "--reuse-message", "-c", "--reedit-message"),
+        *("-t", "--template", "--author", "--date", "--fixup", "--squash", "--trailer"),
+        *("--cleanup", "--pathspec-from-file"),
+    }
+)
 # Schalen: der Befehl steckt gequotet in einem Wort (sh -c "…", cmd /c "…").
 SCHALEN = frozenset({"sh", "bash", "zsh", "dash", "pwsh", "powershell", "cmd"})
 # Vorschalter: der Befehl folgt ungequotet (timeout 30 git push …).
@@ -78,77 +97,196 @@ VORSCHALTER = frozenset(
 # Was die Shell vor dem Programm duldet und was hier keinen Befehl beginnt.
 SCHLUESSELWOERTER = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"})
 VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+VARIABLE_IM_WORT = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+HEREDOC = re.compile(r"<<(-?)[ \t]*((?:'[^'\n]*'|\"[^\"\n]*\"|\\.|[^\s;&|<>()'\"\\])+)")
+UMLEITUNG_ALLEIN = re.compile(r"^\d*(>>?|<<?|>&|<&|&>)\d*$")  # `>`, `2>`, `>>` — das Ziel folgt
+UMLEITUNG_MIT_ZIEL = re.compile(r"^\d*[<>]{1,2}\S")  # `>datei`, `2>/dev/null`, `<<EOF`
 TRENNER = frozenset("\n;|&()`")
+AUF, ZU = "(", ")"  # Marken in der Teilbefehlsliste: hier beginnt und endet eine Subshell
+
+
+class Schritt(NamedTuple):
+    """Ein `git add` oder `git commit`, das im selben Befehl vor dem Push steht."""
+
+    name: str
+    optionen: tuple[str, ...]
+    argumente: tuple[str, ...]
+    verzeichnis: str | None
 
 
 class Push(NamedTuple):
-    """Ein `git push`-Teilbefehl: wo er läuft (aus -C/--work-tree) und womit."""
+    """Ein `git push`-Teilbefehl: git-Optionen, Push-Argumente und das Verzeichnis aus `cd`."""
 
-    verzeichnis: str | None
+    optionen: tuple[str, ...]
     argumente: tuple[str, ...]
+    verzeichnis: str | None
+    vorher: tuple[Schritt, ...] = ()
 
 
 # --- Zerlegung: was ein echter Push ist ---------------------------------------
 
 
-def _ohne_heredocs(befehl: str) -> str:
-    """Heredoc-Rümpfe sind Daten, keine Befehle: die Zeilen bis zur Endmarke fallen weg."""
-    aus: list[str] = []
-    marke: str | None = None
-    for zeile in befehl.split("\n"):
-        if marke is not None:
-            if zeile.strip() == marke:
-                marke = None
-            continue
-        aus.append(zeile)
-        treffer = HEREDOC.search(zeile)
-        if treffer:
-            marke = treffer.group(2)
-    return "\n".join(aus)
+def _heredoc_ende(text: str, i: int, offen: list[tuple[str, bool]]) -> tuple[int, list[str]]:
+    """Ab der Zeile hinter dem Umbruch `i`: wo die Rümpfe enden und was in ihnen steht.
+
+    Fehlt eine Endmarke, war es kein Heredoc (`$((1<<4))`) — dann bleibt der Text Befehl.
+    """
+    ruempfe: list[str] = []
+    ort = i + 1
+    for marke, eingerueckt in offen:
+        zeilen: list[str] = []
+        lauf = ort
+        while True:
+            if lauf >= len(text):
+                return i, []
+            ende = text.find("\n", lauf)
+            ende = len(text) if ende < 0 else ende
+            zeile = text[lauf:ende].rstrip("\r")
+            lauf = ende + 1
+            if (zeile.lstrip("\t") if eingerueckt else zeile) == marke:
+                break
+            zeilen.append(zeile)
+        ruempfe.append("\n".join(zeilen))
+        ort = lauf
+    return ort - 1, ruempfe
+
+
+def _substitution_ende(text: str, i: int) -> int:
+    """Die schliessende Klammer zu `$(` an Stelle `i` (das `$`); ohne sie das Textende."""
+    tiefe = 0
+    quote = ""
+    k = i + 1
+    while k < len(text):
+        z = text[k]
+        if z == "\\" and quote != "'":
+            k += 1
+        elif quote:
+            quote = "" if z == quote else quote
+        elif z in "'\"":
+            quote = z
+        elif z == "(":
+            tiefe += 1
+        elif z == ")":
+            tiefe -= 1
+            if tiefe == 0:
+                return k
+        k += 1
+    return len(text)
+
+
+class _Zerleger:
+    """Liest einen Befehl Zeichen für Zeichen und sammelt seine Teilbefehle."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.i = 0
+        self.teile: list[str] = []
+        self.wort: list[str] = []
+        self.heredocs: list[tuple[str, bool]] = []
+        self.schale_liest = False
+
+    def zerlege(self) -> list[str]:
+        while self.i < len(self.text):
+            self._schritt(self.text[self.i])
+        self._teil_ende()
+        return self.teile
+
+    def _teil_ende(self) -> None:
+        teil = "".join(self.wort).strip()
+        self.wort = []
+        if teil:
+            self.teile.append(teil)
+
+    def _schritt(self, zeichen: str) -> None:
+        if zeichen == "\\":
+            self._escape()
+        elif zeichen == "'":
+            ende = self.text.find("'", self.i + 1)
+            ende = len(self.text) if ende < 0 else ende
+            self.wort.append(self.text[self.i : ende + 1])
+            self.i = ende + 1
+        elif zeichen == '"':
+            self._doppelt()
+        elif zeichen == "#" and (not self.wort or self.wort[-1][-1].isspace()):
+            ende = self.text.find("\n", self.i)
+            self.i = len(self.text) if ende < 0 else ende
+        elif self.text.startswith("<<", self.i):
+            self._heredoc()
+        elif zeichen in TRENNER:
+            self._trenner(zeichen)
+        else:
+            self.wort.append(zeichen)
+            self.i += 1
+
+    def _escape(self) -> None:
+        paar = self.text[self.i : self.i + 2]
+        if paar != "\\\n":  # vor dem Umbruch ist es Fortsetzung: beide Zeichen fallen weg
+            self.wort.append(paar)
+        self.i += 2
+
+    def _doppelt(self) -> None:
+        """`"…"`: Text — ausser `$( … )` und Backticks darin, die laufen."""
+        self.wort.append('"')
+        self.i += 1
+        while self.i < len(self.text) and self.text[self.i] != '"':
+            zeichen = self.text[self.i]
+            if zeichen == "\\":
+                self._escape()
+                continue
+            ende = self.i
+            if self.text.startswith("$(", self.i):
+                ende = _substitution_ende(self.text, self.i)
+                self._innen(self.text[self.i + 2 : ende])
+            elif zeichen == "`":
+                ende = self.text.find("`", self.i + 1)
+                ende = len(self.text) if ende < 0 else ende
+                self._innen(self.text[self.i + 1 : ende])
+            # Im Wort bleibt von der Substitution nur `$`: ihr Ergebnis kennt der Hook nicht.
+            self.wort.append("$" if ende > self.i else zeichen)
+            self.i = ende + 1
+        self.wort.append('"')
+        self.i += 1
+
+    def _innen(self, text: str) -> None:
+        self.teile += [AUF, *_teilbefehle(text), ZU]
+
+    def _heredoc(self) -> None:
+        treffer = HEREDOC.match(self.text, self.i)
+        if self.text.startswith("<<<", self.i) or treffer is None:
+            laenge = 3 if self.text.startswith("<<<", self.i) else 2
+            self.wort.append(self.text[self.i : self.i + laenge])
+            self.i += laenge
+            return
+        marke = re.sub(r"['\"\\]", "", treffer.group(2))
+        self.heredocs.append((marke, treffer.group(1) == "-"))
+        kopf = _ohne_vorspann(_woerter("".join(self.wort)))
+        self.schale_liest = bool(kopf) and _programmname(kopf[0]) in SCHALEN
+        self.wort.append(treffer.group(0))
+        self.i = treffer.end()
+
+    def _trenner(self, zeichen: str) -> None:
+        self._teil_ende()
+        if zeichen in (AUF, ZU):
+            self.teile.append(zeichen)
+        if zeichen == "\n" and self.heredocs:
+            self.i, ruempfe = _heredoc_ende(self.text, self.i, self.heredocs)
+            if self.schale_liest:  # `bash <<EOF`: der Rumpf ist das Programm
+                for rumpf in ruempfe:
+                    self._innen(rumpf)
+            self.heredocs = []
+            self.schale_liest = False
+        self.i += 1
 
 
 def _teilbefehle(befehl: str) -> list[str]:
     """Trennt an && || ; | & ( ) ` und Zeilenumbruch — ausserhalb von Anführungszeichen.
 
     Backslash ist Escape (ausserhalb einfacher Anführungszeichen) und vor dem
-    Zeilenumbruch Fortsetzung; ein # nach Leerraum beginnt einen Kommentar.
+    Zeilenumbruch Fortsetzung; ein # nach Leerraum beginnt einen Kommentar bis zum
+    Zeilenende; Heredoc-Rümpfe sind Daten. Klammern stehen als AUF und ZU in der
+    Liste: ein `cd` in der Subshell gilt nur bis zu ihrem Ende.
     """
-    text = _ohne_heredocs(befehl).replace("\\\n", " ")
-    teile: list[str] = []
-    aktuell: list[str] = []
-    quote: str | None = None
-    i = 0
-    while i < len(text):
-        zeichen = text[i]
-        if quote == "'":
-            aktuell.append(zeichen)
-            if zeichen == "'":
-                quote = None
-        elif zeichen == "\\" and i + 1 < len(text):
-            aktuell.append(zeichen)
-            aktuell.append(text[i + 1])
-            i += 2
-            continue
-        elif quote == '"':
-            aktuell.append(zeichen)
-            if zeichen == '"':
-                quote = None
-        elif zeichen in ("'", '"'):
-            quote = zeichen
-            aktuell.append(zeichen)
-        elif zeichen == "#" and (not aktuell or aktuell[-1].isspace()):
-            while i < len(text) and text[i] != "\n":
-                i += 1
-            continue
-        elif zeichen in TRENNER:
-            teile.append("".join(aktuell))
-            aktuell = []
-        else:
-            aktuell.append(zeichen)
-        i += 1
-    teile.append("".join(aktuell))
-    return [t for t in (t.strip() for t in teile) if t]
+    return _Zerleger(befehl).zerlege()
 
 
 def _woerter(teil: str) -> list[str]:
@@ -156,6 +294,21 @@ def _woerter(teil: str) -> list[str]:
         return shlex.split(teil, posix=True)
     except ValueError:  # unpaariges Anführungszeichen — grob zerlegen statt aufgeben
         return teil.split()
+
+
+def _ohne_umleitungen(woerter: list[str]) -> list[str]:
+    """`> datei`, `2>/dev/null`, `<<EOF` sind keine Argumente — und ihr Ziel auch nicht."""
+    aus: list[str] = []
+    i = 0
+    while i < len(woerter):
+        if UMLEITUNG_ALLEIN.match(woerter[i]):
+            i += 2
+        elif UMLEITUNG_MIT_ZIEL.match(woerter[i]):
+            i += 1
+        else:
+            aus.append(woerter[i])
+            i += 1
+    return aus
 
 
 def _programmname(wort: str) -> str:
@@ -175,32 +328,27 @@ def _ohne_vorspann(woerter: list[str]) -> list[str]:
     return woerter[i:]
 
 
-def _push(woerter: list[str]) -> Push | None:
-    """Der Push, wenn die Wörter ein `git [optionen] push …` sind; sonst None."""
+def _git_aufruf(woerter: list[str]) -> Schritt | None:
+    """Unterbefehl, git-Optionen und Argumente, wenn die Wörter ein git-Aufruf sind.
+
+    Die git-Optionen bleiben wörtlich erhalten und gehen später an jeden
+    git-Aufruf — git löst `-C`, `--git-dir` und `--work-tree` selbst auf.
+    """
     if not woerter or not _ist_git(woerter[0]):
         return None
-    verzeichnis: str | None = None
     i = 1
     while i < len(woerter) and woerter[i].startswith("-"):
-        wort = woerter[i]
-        if wort in GIT_OPTION_MIT_WERT:
-            wert = woerter[i + 1] if i + 1 < len(woerter) else ""
-            if wort == "-C":
-                verzeichnis = str(Path(verzeichnis) / wert) if verzeichnis else wert
-            elif wort == "--work-tree":
-                verzeichnis = wert
-            elif wort == "--git-dir" and verzeichnis is None:
-                verzeichnis = str(Path(wert).parent)
-            i += 2
-            continue
-        if wort.startswith("--work-tree="):
-            verzeichnis = wort.split("=", 1)[1]
-        elif wort.startswith("--git-dir=") and verzeichnis is None:
-            verzeichnis = str(Path(wort.split("=", 1)[1]).parent)
-        i += 1
-    if i >= len(woerter) or woerter[i] != "push":
+        i += 2 if woerter[i] in GIT_OPTION_MIT_WERT else 1
+    if i >= len(woerter):
         return None
-    return Push(verzeichnis, tuple(woerter[i + 1 :]))
+    return Schritt(woerter[i], tuple(woerter[1:i]), tuple(woerter[i + 1 :]), None)
+
+
+def _push(woerter: list[str]) -> Push | None:
+    aufruf = _git_aufruf(woerter)
+    if aufruf is None or aufruf.name != "push":
+        return None
+    return Push(aufruf.optionen, aufruf.argumente, None)
 
 
 def _pushes_aus_woertern(woerter: list[str]) -> list[Push]:
@@ -225,16 +373,79 @@ def _pushes_aus_woertern(woerter: list[str]) -> list[Push]:
     for k, wort in enumerate(rest):
         name = _programmname(wort)
         if name == "git" or name in SCHALEN or name in VORSCHALTER:
+            if name == "git" and k + 1 < len(rest) and _ist_git(rest[k + 1]):
+                continue  # `sudo -u git git push`: das erste git ist der Benutzer
             gefunden.extend(_pushes_aus_woertern(rest[k:]))
             break
     return gefunden
 
 
+def _cd_ziel(woerter: list[str]) -> tuple[bool, str | None]:
+    """(ist ein cd/pushd, Ziel). Ziel None: unbekannt (`cd`, `cd -`) oder unverändert (`$PWD`)."""
+    if not woerter or woerter[0] not in ("cd", "pushd"):
+        return False, None
+    ziele = [w for w in woerter[1:] if not w.startswith("-") or w == "-"]
+    if not ziele or ziele[0] in ("-", ".", "$PWD", "${PWD}"):
+        return True, None
+    ziel = ziele[0]
+    if ziel in ("~", "$HOME", "${HOME}"):
+        return True, str(Path.home())
+    if ziel.startswith("~/"):
+        return True, str(Path.home() / ziel[2:])
+    return True, ziel
+
+
+def _verbinde(basis: str | None, neu: str | None) -> str | None:
+    if neu is None:
+        return basis
+    # `/abs` ist in Git Bash absolut, auch wenn Windows keinen Laufwerksbuchstaben sieht.
+    if basis is None or Path(neu).is_absolute() or neu.startswith(("/", "\\")):
+        return neu
+    return str(Path(basis) / neu)
+
+
+def _setze_ein(woerter: list[str], variablen: dict[str, str]) -> list[str]:
+    """`$B` durch den Wert ersetzen, den derselbe Befehl ihm gegeben hat (`B=x; … $B`)."""
+    return [
+        VARIABLE_IM_WORT.sub(lambda t: variablen.get(t.group(1) or t.group(2), t.group(0)), wort)
+        for wort in woerter
+    ]
+
+
 def _pushes(befehl: str) -> list[Push]:
-    """Alle `git push`-Teilbefehle, Vorschalter und Schalen aufgelöst."""
+    """Alle `git push`-Teilbefehle — Vorschalter und Schalen aufgelöst, `cd` mitgeführt."""
     gefunden: list[Push] = []
+    verzeichnis: str | None = None
+    aussen: list[str | None] = []
+    vorher: list[Schritt] = []
+    variablen: dict[str, str] = {}
     for teil in _teilbefehle(befehl):
-        gefunden.extend(_pushes_aus_woertern(_woerter(teil)))
+        if teil == AUF:
+            aussen.append(verzeichnis)
+            continue
+        if teil == ZU:
+            verzeichnis = aussen.pop() if aussen else verzeichnis
+            continue
+        roh = _setze_ein(_woerter(teil), variablen)
+        if roh and all(VARIABLE.match(w) for w in roh):
+            variablen.update(w.split("=", 1) for w in roh)
+            continue
+        woerter = _ohne_umleitungen(_ohne_vorspann(roh))
+        ist_cd, ziel = _cd_ziel(woerter)
+        if ist_cd:
+            if ziel is not None or not woerter[1:]:
+                verzeichnis = _verbinde(verzeichnis, ziel) if ziel else None
+            continue
+        aufruf = _git_aufruf(woerter)
+        if aufruf is not None and aufruf.name in ("add", "commit"):
+            vorher.append(aufruf._replace(verzeichnis=verzeichnis))
+        for push in _pushes_aus_woertern(woerter):
+            gefunden.append(
+                push._replace(
+                    verzeichnis=_verbinde(verzeichnis, push.verzeichnis),
+                    vorher=(*vorher, *push.vorher),
+                )
+            )
     return gefunden
 
 
@@ -250,8 +461,10 @@ def _pusht_nichts(argumente: tuple[str, ...]) -> bool:
             trocken = False
         elif a in ("--help", "-h"):
             return True
-        elif a.startswith("-") and not a.startswith("--") and "n" in a[1:]:
-            trocken = True  # Kurzflag, auch im Bündel (-nv): n steht bei push nur für --dry-run
+        elif a.startswith("-") and not a.startswith("--") and "n" in a[1:].split("o")[0]:
+            # Kurzflag, auch im Bündel (-nv): n steht bei push nur für --dry-run. Hinter
+            # -o beginnt der Wert (`-omerge_request.target=main`).
+            trocken = True
     return trocken
 
 
@@ -265,7 +478,7 @@ def enthaelt_echten_push(befehl: str) -> bool:
 
 
 def _positionen_und_flags(argumente: tuple[str, ...]) -> tuple[list[str], set[str]]:
-    """Trennt Push-Argumente in Positionen (Remote, Refspecs) und Flags."""
+    """Trennt Push-Argumente in Positionen (Remote, Refspecs) und Flags (Name ohne Wert)."""
     positionen: list[str] = []
     flags: set[str] = set()
     i = 0
@@ -275,9 +488,10 @@ def _positionen_und_flags(argumente: tuple[str, ...]) -> tuple[list[str], set[st
             positionen.extend(argumente[i + 1 :])
             break
         if a in PUSH_OPTION_MIT_WERT:
+            flags.add(a)
             i += 1
         elif a.startswith("-"):
-            flags.add(a)
+            flags.add(a.split("=", 1)[0])
         else:
             positionen.append(a)
         i += 1
@@ -287,37 +501,26 @@ def _positionen_und_flags(argumente: tuple[str, ...]) -> tuple[list[str], set[st
 def _quellen(argumente: tuple[str, ...]) -> list[str]:
     """Die lokalen Refs, die dieser Push trägt.
 
-    Ohne Refspec ist es HEAD; `--all`/`--mirror`/`--branches` heisst jeder
-    lokale Zweig (`*`); Löschungen und reine Tag-Pushes tragen keinen Zweig.
+    Ohne Refspec ist es HEAD; `--all`/`--mirror`/`--branches` und ein Muster wie
+    `refs/heads/*` oder `:` heissen jeder lokale Zweig (`*`); Löschungen und reine
+    Tag-Pushes tragen keinen Zweig. Mit `--repo` ist jede Position eine Refspec.
     """
     positionen, flags = _positionen_und_flags(argumente)
     if flags & {"--delete", "-d"}:
         return []
     if flags & {"--all", "--mirror", "--branches"}:
         return ["*"]
-    refspecs = positionen[1:]  # die erste Position ist das Remote
+    refspecs = positionen if "--repo" in flags else positionen[1:]
     if not refspecs:
         return [] if "--tags" in flags else ["HEAD"]
-    quellen = [refspec.lstrip("+").split(":", 1)[0] for refspec in refspecs]
-    return [q for q in quellen if q]
+    quellen = [
+        "*" if refspec in (":", "+:") else refspec.lstrip("+").split(":", 1)[0]
+        for refspec in refspecs
+    ]
+    return ["*" if "*" in q else q for q in quellen if q]
 
 
 # --- Was den Rechner verlässt ------------------------------------------------
-
-
-def _git(*args: str, cwd: Path) -> str:
-    try:
-        ergebnis = subprocess.run(
-            ["git", *args],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-    except OSError:  # cwd gibt es nicht, git fehlt — dann gibt es auch nichts zu prüfen
-        return ""
-    return ergebnis.stdout if ergebnis.returncode == 0 else ""
 
 
 def _pfade(ausgabe: str) -> set[str]:
@@ -325,53 +528,183 @@ def _pfade(ausgabe: str) -> set[str]:
     return {d.replace("\\", "/") for d in ausgabe.split("\0") if d}
 
 
-def _basis(wurzel: Path, ref: str) -> str:
-    return (
-        _git("merge-base", ref, "origin/main", cwd=wurzel).strip()
-        or _git("merge-base", ref, "main", cwd=wurzel).strip()
-    )
+class Repo(NamedTuple):
+    """Wo und mit welchen git-Optionen die Prüfung läuft — so, wie der Push selbst liefe."""
 
+    ort: Path
+    optionen: tuple[str, ...]
 
-def _committete_dateien(wurzel: Path, ref: str) -> set[str]:
-    """Was `ref` gegenüber main mitbringt — nur Committetes, denn nur das pusht.
+    def _lauf(self, *args: str) -> subprocess.CompletedProcess[str] | None:
+        try:
+            return subprocess.run(
+                ["git", *self.optionen, *args],
+                cwd=self.ort,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except OSError:  # Verzeichnis gibt es nicht, git fehlt — dann gibt es nichts zu prüfen
+            return None
 
-    `--no-renames`: eine Verschiebung aus src/foreman heraus zeigt beide Seiten,
-    sonst verschwände der Weggang hinter dem Zielpfad.
-    """
-    basis = _basis(wurzel, ref)
-    if not basis:
-        return set()
-    return _pfade(_git("diff", "--name-only", "-z", "--no-renames", f"{basis}..{ref}", cwd=wurzel))
+    def git(self, *args: str) -> str:
+        ergebnis = self._lauf(*args)
+        return ergebnis.stdout if ergebnis is not None and ergebnis.returncode == 0 else ""
 
+    def ok(self, *args: str) -> bool:
+        ergebnis = self._lauf(*args)
+        return ergebnis is not None and ergebnis.returncode == 0
 
-def _offene_dateien(wurzel: Path) -> set[str]:
-    """Vorgemerkt oder geändert, aber nicht committet — für den Hinweis, nicht fürs Gate."""
-    return _pfade(_git("diff", "--name-only", "-z", "HEAD", cwd=wurzel))
+    def basis(self, ref: str) -> str:
+        return (
+            self.git("merge-base", ref, "origin/main").strip()
+            or self.git("merge-base", ref, "main").strip()
+        )
 
+    def committete_dateien(self, ref: str) -> set[str]:
+        """Was `ref` gegenüber main mitbringt — nur Committetes, denn nur das pusht.
 
-def _zweige(wurzel: Path) -> list[str]:
-    return _git("for-each-ref", "--format=%(refname:short)", "refs/heads", cwd=wurzel).split()
+        `--no-renames`: eine Verschiebung aus src/foreman heraus zeigt beide
+        Seiten, sonst verschwände der Weggang hinter dem Zielpfad.
+        """
+        basis = self.basis(ref)
+        if not basis:
+            return set()
+        return _pfade(self.git("diff", "--name-only", "-z", "--no-renames", f"{basis}..{ref}"))
+
+    def gemeinter_ref(self, ref: str) -> str:
+        """`ref`, oder HEAD, wo es ihn (noch) nicht gibt: `$B`, `$(…)`, ein Zweig, den
+        derselbe Befehl erst anlegt. HEAD ist dann die beste Annahme — besser als keine."""
+        return ref if self.git("rev-parse", "--verify", "-q", ref) else "HEAD"
+
+    def ist_aktueller_zweig(self, ref: str) -> bool:
+        """Wandert `ref` mit einem Commit mit, der jetzt in dieser Arbeitskopie entsteht?"""
+        if ref in ("HEAD", "@"):
+            return True
+        voll = self.git("rev-parse", "--symbolic-full-name", ref).strip()
+        return bool(voll) and voll == self.git("symbolic-ref", "-q", "HEAD").strip()
+
+    def wurzel(self) -> str:
+        return self.git("rev-parse", "--show-toplevel").strip()
+
+    def geaendert(self, pfade: tuple[str, ...] = ()) -> set[str]:
+        """Verfolgte Dateien, die von HEAD abweichen — alle oder nur unter `pfade`."""
+        return _pfade(self.git("diff", "--name-only", "-z", "--no-renames", "HEAD", "--", *pfade))
+
+    def unverfolgt(self, pfade: tuple[str, ...] = ()) -> set[str]:
+        ausgabe = self.git(
+            *("ls-files", "-z", "--others", "--exclude-standard", "--full-name", "--"),
+            *(pfade or (":/",)),
+        )
+        return _pfade(ausgabe)
+
+    def offene_dateien(self) -> set[str]:
+        """Vorgemerkt oder geändert, aber nicht committet — für den Hinweis, nicht fürs Gate."""
+        return _pfade(self.git("diff", "--name-only", "-z", "HEAD"))
+
+    def zweige(self) -> list[str]:
+        return self.git("for-each-ref", "--format=%(refname:short)", "refs/heads").split()
+
+    def ist_ausgecheckt(self, ref: str) -> bool:
+        """Zeigt `ref` auf den Stand der Arbeitskopie? Nur dann ist ein offener Nachtrag ein Hinweis."""
+        kopf = self.git("rev-parse", "--verify", "HEAD").strip()
+        return bool(kopf) and self.git("rev-parse", "--verify", ref).strip() == kopf
+
+    def name(self, ref: str) -> str:
+        return self.git("rev-parse", "--abbrev-ref", ref).strip() or ref
 
 
 def _bauend(dateien: set[str]) -> list[str]:
     return sorted(d for d in dateien if d.startswith(BAUENDE_PFADE) and not NICHT_BAUEND.search(d))
 
 
-def _repo_wurzel(cwd: Path, push: Push) -> Path | None:
+def _ort(cwd: Path, verzeichnis: str | None, optionen: tuple[str, ...]) -> Repo:
     ort = cwd
-    if push.verzeichnis:
-        kandidat = cwd / push.verzeichnis
+    if verzeichnis:
+        kandidat = cwd / verzeichnis
         if kandidat.is_dir():
             ort = kandidat
-    wurzel = _git("rev-parse", "--show-toplevel", cwd=ort).strip()
-    if not wurzel or not (Path(wurzel) / WALKTHROUGH).exists():
-        return None  # anderes Repo — der Hook ist nur für FOREMAN gedacht
-    return Path(wurzel)
+    return Repo(ort, optionen)
+
+
+def _repo(cwd: Path, push: Push) -> Repo | None:
+    """Das Repo, in dem dieser Push läuft — oder None, wenn es nicht FOREMAN ist."""
+    repo = _ort(cwd, push.verzeichnis, push.optionen)
+    # FOREMAN erkennt man am WALKTHROUGH im Repo selbst — nicht an einer Datei im
+    # Arbeitsverzeichnis, das bei --work-tree woanders liegen kann.
+    if not repo.ok("cat-file", "-e", f"HEAD:{WALKTHROUGH}"):
+        return None
+    return repo
+
+
+def _pfade_oder_alle(positionen: list[str]) -> tuple[str, ...]:
+    """Die Pfade, wie git sie bekäme; steckt eine Variable darin, zählt alles."""
+    return () if any("$" in p for p in positionen) else tuple(positionen)
+
+
+def _commit_argumente(argumente: tuple[str, ...]) -> tuple[bool, list[str]]:
+    """(nimmt alle verfolgten Änderungen mit, Pfade) eines `git commit`."""
+    alles = False
+    pfade: list[str] = []
+    i = 0
+    while i < len(argumente):
+        a = argumente[i]
+        if a == "--":
+            pfade.extend(argumente[i + 1 :])
+            break
+        if a in COMMIT_OPTION_MIT_WERT:
+            i += 1
+        elif a == "--all":
+            alles = True
+        elif a.startswith("-") and not a.startswith("--"):
+            # Ein Bündel wie -am: bis zur ersten Option mit Wert, die den Rest nimmt.
+            flags = re.split(r"[mFCct]", a[1:], maxsplit=1)
+            alles = alles or "a" in flags[0]
+            i += 1 if len(flags) == 2 and not flags[1] else 0
+        elif not a.startswith("-"):
+            pfade.append(a)
+        i += 1
+    return alles, pfade
+
+
+def _entsteht_noch(repo: Repo, cwd: Path, schritte: tuple[Schritt, ...]) -> set[str]:
+    """Was `git add` und `git commit` im selben Befehl vor dem Push noch committen.
+
+    Der Hook läuft vor dem Befehl: HEAD kennt diesen Commit noch nicht.
+    """
+    vorgemerkt = _pfade(repo.git("diff", "--cached", "--name-only", "-z", "--no-renames"))
+    committet: set[str] = set()
+    for schritt in schritte:
+        dort = _ort(cwd, schritt.verzeichnis, schritt.optionen)
+        if dort.wurzel() != repo.wurzel() or "--dry-run" in schritt.argumente:
+            continue
+        if schritt.name == "add":
+            positionen = [a for a in schritt.argumente if not a.startswith("-")]
+            pfade = _pfade_oder_alle(positionen)
+            vorgemerkt |= dort.geaendert(pfade)
+            if not {"-u", "--update"} & set(schritt.argumente):
+                vorgemerkt |= dort.unverfolgt(pfade)
+            continue
+        alles, positionen = _commit_argumente(schritt.argumente)
+        committet |= vorgemerkt
+        if alles or positionen:
+            committet |= dort.geaendert(_pfade_oder_alle(positionen))
+        vorgemerkt = set()
+    return committet
+
+
+def _lies_eingabe() -> dict[str, object]:
+    """Die Nutzlast als UTF-8-Bytes — unter Windows läse `sys.stdin` sie als cp1252 und
+    bräche an „ oder “ mit Exit 1 ab, und Claude Code liesse den Push durch."""
+    puffer = getattr(sys.stdin, "buffer", None)
+    text = puffer.read().decode("utf-8", errors="replace") if puffer else sys.stdin.read()
+    eingabe = json.loads(text)
+    return eingabe if isinstance(eingabe, dict) else {}
 
 
 def main() -> int:
     try:
-        eingabe = json.load(sys.stdin)
+        eingabe = _lies_eingabe()
     except (json.JSONDecodeError, OSError):
         return 0
     if eingabe.get("tool_name") != "Bash":
@@ -383,33 +716,29 @@ def main() -> int:
 
     cwd = Path(eingabe.get("cwd") or Path.cwd())
     for push in pushes:
-        wurzel = _repo_wurzel(cwd, push)
-        if wurzel is None:
+        repo = _repo(cwd, push)
+        if repo is None:
             continue
         quellen = _quellen(push.argumente)
-        if quellen == ["*"]:
-            quellen = _zweige(wurzel)
-        for quelle in quellen:
-            committet = _committete_dateien(wurzel, quelle)
+        if "*" in quellen:
+            quellen = repo.zweige()
+        entsteht = _entsteht_noch(repo, cwd, push.vorher) if push.vorher else set()
+        for quelle in map(repo.gemeinter_ref, quellen):
+            committet = repo.committete_dateien(quelle)
+            if entsteht and repo.ist_aktueller_zweig(quelle):
+                committet |= entsteht
             bauend = _bauend(committet)
             if not bauend or WALKTHROUGH in committet:
                 continue
-            return _sperre(wurzel, quelle, bauend)
+            return _sperre(repo, quelle, bauend)
     return 0
 
 
-def _ist_ausgecheckt(wurzel: Path, ref: str) -> bool:
-    """Zeigt `ref` auf den Stand der Arbeitskopie? Nur dann ist ein offener Nachtrag ein Hinweis."""
-    kopf = _git("rev-parse", "--verify", "HEAD", cwd=wurzel).strip()
-    return bool(kopf) and _git("rev-parse", "--verify", ref, cwd=wurzel).strip() == kopf
-
-
-def _sperre(wurzel: Path, quelle: str, bauend: list[str]) -> int:
-    name = _git("rev-parse", "--abbrev-ref", quelle, cwd=wurzel).strip() or quelle
+def _sperre(repo: Repo, quelle: str, bauend: list[str]) -> int:
     hinweis = (
         f"  {WALKTHROUGH} ist geändert, aber nicht committet — der Push trägt den Stand "
         "von HEAD, nicht den der Arbeitskopie.\n"
-        if _ist_ausgecheckt(wurzel, quelle) and WALKTHROUGH in _offene_dateien(wurzel)
+        if repo.ist_ausgecheckt(quelle) and WALKTHROUGH in repo.offene_dateien()
         else ""
     )
     try:
@@ -417,9 +746,9 @@ def _sperre(wurzel: Path, quelle: str, bauend: list[str]) -> int:
     except (AttributeError, ValueError, OSError):
         pass  # umgeleiteter Strom (Kontrollpunkt, Tests) — die Meldung zählt, nicht die Kodierung
     print(
-        f"WALKTHROUGH-Pflicht: Der Zweig {name} bringt Anwendungscode mit, docs/WALKTHROUGH.md "
-        "bleibt unberührt. Die Spielregel im Dokumentkopf verlangt den Nachtrag im "
-        "selben Arbeitsgang.\n"
+        f"WALKTHROUGH-Pflicht: Der Zweig {repo.name(quelle)} bringt Anwendungscode mit, "
+        "docs/WALKTHROUGH.md bleibt unberührt. Die Spielregel im Dokumentkopf verlangt den "
+        "Nachtrag im selben Arbeitsgang.\n"
         f"  Betroffen ({len(bauend)}): "
         + ", ".join(bauend[:8])
         + (" …" if len(bauend) > 8 else "")
