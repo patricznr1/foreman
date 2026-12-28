@@ -17,10 +17,10 @@ authors = [{ name = "patricznr1" }]
 
 dependencies = [
     # --- Web-Framework & ASGI ---
-    "fastapi>=0.115",
+    "fastapi>=0.163.2",
     "uvicorn[standard]>=0.30",
     # --- Datenbank: async SQLAlchemy 2.0 + asyncpg + Migrationen ---
-    "sqlalchemy[asyncio]>=2.0.30",
+    "sqlalchemy[asyncio]>=2.0.59",
     "asyncpg>=0.29",
     "alembic>=1.13",
     "greenlet>=3.0",
@@ -49,7 +49,7 @@ dependencies = [
     # --- Modell-Gateway (F-LLM): LiteLLM als Inferenz-Backend hinter der eigenen
     #     LLMGateway-Abstraktion. Ausschließlich Implementierungsdetail in
     #     src/foreman/llm/backends.py — kein reasoner-fähiger Pfad sieht LiteLLM-Typen. ---
-    "litellm>=1.40",
+    "litellm>=1.114.1",
     # --- Ausfallvorhersage-Reasoner (F-PRED): klassisches ML (LightGBM) + SHAP-
     #     Faktor-Attribution. Training ist ein reproduzierbarer Offline-Schritt
     #     (train.py); die Inferenz lädt nur das Artefakt. scikit-learn ausschließlich

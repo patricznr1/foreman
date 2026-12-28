@@ -22,7 +22,10 @@ www.foreman-demo.de {
 }
 
 # Die nackte Domain führt auf www: eine Adresse für Seite, Anmeldung und den
-# WebSocket, dessen Adresse ins Bundle eingebacken ist
+# WebSocket, dessen Adresse ins Bundle eingebacken ist. HSTS steht hier, weil die
+# Umleitung am Frontend vorbeiläuft, das den Header für www selbst setzt. Ohne
+# includeSubDomains und preload: beides wirkt auf alle Subdomains.
 foreman-demo.de {
+	header Strict-Transport-Security "max-age=63072000"
 	redir https://www.foreman-demo.de{uri} permanent
 }
