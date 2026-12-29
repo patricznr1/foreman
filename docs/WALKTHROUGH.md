@@ -37,6 +37,8 @@ Definiert, womit FOREMAN gebaut und betrieben wird: Abhängigkeiten, strenge Typ
 **Warum existiert es / wo sitzt es?**
 Das Fundament der Plattform-Schicht. `pyproject.toml` legt die Qualitäts-Messlatte fest (strikte Typprüfung, Linting, mindestens 85 % Testabdeckung). `docker-compose.yml` startet die spezielle Zeitreihen-Datenbank (TimescaleDB) plus die App; `postgres.conf` stellt die Datenbank auf hohe Schreiblast ein. Passwörter kommen aus einer nicht eingecheckten Umgebungsdatei, nie aus dem Code.
 
+Das `Dockerfile` installiert die Python-Pakete aus der Sperrdatei `uv.lock` (`uv sync --locked`). Im Betrieb laufen damit dieselben Stände, die die Prüfpipeline testet und mit `pip-audit` auf bekannte Schwachstellen prüft; passt die Sperrdatei nicht zu `pyproject.toml`, bricht der Bau ab. Eine neuere Fassung eines Pakets kommt nur über eine geänderte Sperrdatei ins Abbild. Nicht aus der Sperrdatei kommen die beiden Modelle (spaCy `de_core_news_lg`, Einbettungs-Modell) und die Systempakete des Basisbilds. Dessen `pip` wird nach dem Modell-Download entfernt.
+
 ### Konfiguration (`config.py`)
 
 **Was tut es?**

@@ -84,9 +84,9 @@ jobs:
         # dokumentierte Reparatur einer beschädigten Umgebung), bekommt eine
         # Auswahl, die niemand geprüft hat.
         #
-        # Auch der Bildbau verdeckt es: Das Dockerfile installiert über
-        # `uv pip install .` aus pyproject.toml, nicht aus der Sperrdatei.
-        # Zwischen beiden Wegen fiel eine Abweichung deshalb nirgends auf.
+        # Der Bildbau läuft mit `uv sync --locked` aus derselben Datei und bräche
+        # bei einer Abweichung ab — in dieser Pipeline wird das Abbild aber nicht
+        # gebaut. Ohne diesen Schritt fiele sie erst beim Ausrollen auf.
         #
         # Dieser Schritt macht die Sperrdatei zu einer geprüften Aussage.
         run: uv lock --check

@@ -80,10 +80,8 @@ dependencies = [
 # torch AUSSCHLIESSLICH aus dem CPU-Index. `explicit = true` sorgt dafür, dass
 # nur die hier genannten Pakete von dort kommen und nicht das ganze Projekt.
 #
-# ACHTUNG, DAS GILT NUR FÜR `uv sync`/`uv lock`. Die `uv pip`-Schnittstelle liest
-# [tool.uv.sources] NICHT — das Dockerfile installiert torch deshalb zusätzlich
-# als eigenen Schritt mit `--index-url`. Zwei Stellen für dieselbe Sache, und das
-# ist hier unvermeidbar: Es sind zwei verschiedene Werkzeug-Schnittstellen.
+# `uv pip` liest die Sperrdatei nicht. Das Dockerfile installiert deshalb mit
+# `uv sync` aus uv.lock: Version und Quelle von torch stehen dort fest.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
 
@@ -97,7 +95,7 @@ dev = [
     "pytest>=8.2",
     "pytest-asyncio>=0.23",
     "pytest-cov>=5.0",
-    "mypy>=1.10",
+    "mypy>=2.5",
     "ruff>=0.5",
     "asgi-lifespan>=2.1",
     # Type-Stubs für PyYAML (mypy --strict)
