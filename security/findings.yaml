@@ -49,7 +49,7 @@ findings:
       no configuration switch to disable or protect it.
     observation_is_correct: true
     severity_as_scanned: "high"
-    severity_after_triage: "low (profile B) / medium (profile A)"
+    severity_after_triage: "low (profile A and B)"
     status: accepted
     profile: [A, B]
     justification: >
@@ -61,19 +61,22 @@ findings:
       no JWT, which is why the exception exists at all.
     depends_on: >
       Profile B: the endpoint is reachable only from the monitoring segment.
-      Profile A: NOT SATISFIED — the demo instance is internet-reachable and this
-      endpoint is genuinely open. Accepted for the demo because the data behind
-      it is synthetic and the metrics carry no identifiers.
+      Profile A: the reverse proxy forwards only /api/v1/ws to the backend and no
+      container publishes a port, so /metrics is not reachable from the internet
+      (checked against the demo on 2026-12-29: 404).
     compensating_controls:
       - "Dedicated registry without PII or resource identifiers"
       - "No write path; the endpoint is read-only counters"
+      - "Profile A: the reverse proxy does not route the path to the backend"
     open_work: >
-      The deployment assumption is currently written only in a test docstring
-      (tests/unit/test_routen_inventar.py:76), not in operational documentation.
-      SECURITY.md now carries it. A configuration switch to disable the endpoint
-      would make the assumption enforceable rather than merely stated.
+      The boundary rests on the deployment, not on the application: a deployment
+      that routes the backend publicly, as the Railway route in DEPLOY.md does,
+      exposes the endpoint. A configuration switch to disable the endpoint would
+      make the assumption enforceable rather than merely stated.
     evidence:
       - "tests/integration/test_metrics_endpoint.py"
+      - "deploy/caddy/foreman.caddy"
+      - "deploy/docker-compose.prod.yml"
       - "https://prometheus.io/docs/operating/security/"
     review_by: "2027-02-26"
 
@@ -426,7 +429,7 @@ findings:
       file contains no credential.
     depends_on: >
       docker-compose.yml is never used to run an internet-reachable instance.
-      Deployment goes through the platform configuration, not through compose.
+      The public demo uses deploy/docker-compose.prod.yml, which publishes no port.
     review_by: "2027-02-26"
 
   # ---------------------------------------------------------------------------
