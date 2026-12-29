@@ -303,12 +303,13 @@ left to be inferred.
 **The public demo and the target deployment are different on purpose.** The demo is
 internet-reachable, runs on synthetic data and hands out its credentials in this README.
 The platform is designed for an on-premises plant network with real data and per-user
-accounts. Several controls sit at the network boundary in the second picture and are
-genuinely absent in the first. Which one a finding refers to changes what it means.
+accounts. The demo has a reverse proxy in front of it, but no per-user accounts, no plant
+network around it and no WAF. Which one a finding refers to changes what it means.
 
-**A repository shows the application layer.** Configuration values, TLS, network
-segmentation, secrets storage and the external memory service are not in it —
-`.env.example` lists which variables exist, not what they are set to.
+**A repository does not show a running system.** `deploy/` holds the demo's Compose file,
+proxy site and non-secret settings; secrets, the server itself, a plant's network and the
+external memory service are not in it — `.env.example` lists which variables exist, not
+what secrets are set to.
 
 - [`SECURITY.md`](SECURITY.md) — threat model, trust boundaries, the two deployment
   profiles, and what does and does not count as a vulnerability here

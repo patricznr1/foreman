@@ -78,7 +78,8 @@ WAF, secrets storage, backup and log retention are the operator's, and in profil
 are the plant's. Statements in this document of the form *"expected to be reachable only
 from X"* are **assumptions about the deployment**, not controls implemented here. They are
 marked as such. An assumption that the deployment does not honour is a broken assumption,
-not a control.
+not a control. For the public demo, [`deploy/`](deploy/) records how that layer is set up;
+keeping the server in line with it is the operator's task.
 
 **The memory substrate.** FOREMAN consumes an external memory service over HTTP as a
 black-box dependency. Its code is not part of this repository and is not covered by this

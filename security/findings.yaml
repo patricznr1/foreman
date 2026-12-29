@@ -421,7 +421,7 @@ findings:
       file contains no credential.
     depends_on: >
       docker-compose.yml is never used to run an internet-reachable instance.
-      Deployment goes through the platform configuration, not through compose.
+      The public demo uses deploy/docker-compose.prod.yml, which publishes no port.
     review_by: "2027-02-26"
 
   # ---------------------------------------------------------------------------

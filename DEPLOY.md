@@ -266,7 +266,7 @@ Befehl anlegen.
 
 ### Die öffentliche Demo-Instanz
 
-Die Showcase-Instanz läuft unter `https://www.foreman-demo.de` (§3.4a). Für sie ist ein
+Die Showcase-Instanz läuft unter `https://www.foreman-demo.de` (`deploy/README.md`). Für sie ist ein
 Manager-Konto **bewusst geteilt** — die Zugangsdaten stehen im
 [README](README.md#try-it-live) und sind kein Versehen. Manager ist dort die
 richtige Wahl, weil dieses Profil laut §21.18 das Vorführprofil ist: Es erreicht jede
