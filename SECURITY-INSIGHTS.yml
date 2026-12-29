@@ -8,7 +8,7 @@
 
 header:
   schema-version: "2.2.0"
-  last-updated: "2026-08-26"
+  last-updated: "2026-12-29"
   last-reviewed: "2026-08-26"
   url: "https://raw.githubusercontent.com/patricznr1/foreman/main/SECURITY-INSIGHTS.yml"
   comment: >
@@ -44,7 +44,7 @@ project:
       Report privately through GitHub Security Advisories. Single maintainer:
       expect acknowledgement within a week. If a report comes from an automated
       scan, please state which findings apply here and why — security/findings.yaml
-      records twenty-three that are already triaged.
+      records twenty-four that are already triaged.
     in-scope:
       - "Authentication bypass or cross-machine / cross-tenant data access"
       - "Privilege escalation past role and resource scoping"
@@ -97,8 +97,8 @@ repository:
           Act and GDPR with a preliminary data protection impact assessment; an
           ISO 27001 Annex A statement of applicability that names its own
           unevidenced controls; and the triage register in security/findings.yaml
-          covering twenty-three findings, of which six are accepted risks with their
-          condition recorded, three are open work, thirteen are already closed and one
+          covering twenty-four findings, of which seven are accepted risks with their
+          condition recorded, one is open work, fifteen are already closed and one
           is a documented false positive. scripts/check_findings.py verifies that
           register in CI: a vanished path, a lapsed review date, an accepted risk
           without its condition or a planned item without a remedy fails the build.
@@ -144,7 +144,9 @@ repository:
         type: "SCA"
         rulesets: "default"
         comment: >
-          Runs against the resolved dependency tree as a merge gate. Paired with
+          Runs against the resolved dependency tree as a merge gate. One advisory
+          without a fixed release is excluded by ID (F-024 in
+          security/findings.yaml). Paired with
           Dependabot security updates, which act on advisories. Dependabot's
           routine version bumps are switched off on purpose: an audit answers
           whether anything here is vulnerable, a version subscription only
