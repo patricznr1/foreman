@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import distinct, func, select
+from sqlalchemy import NotNullable, Nullable, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from foreman.audit.writer import ACTION_MCP_RETRIEVAL
@@ -55,7 +55,9 @@ async def _source_nodes(
 ) -> list[TopologyNode]:
     """Eingangs-Knoten aus distinct data_points.source + jüngster readings-Aktivität."""
     stmt = (
-        select(DataPoint.source, func.max(Reading.time))
+        # Nur Typangaben, das SQL bleibt gleich: `source` ist durch das WHERE nie
+        # NULL, die Aktivität ist es beim Outer Join ohne Readings sehr wohl.
+        select(NotNullable(DataPoint.source), Nullable(func.max(Reading.time)))
         .select_from(DataPoint)
         .outerjoin(Reading, Reading.data_point_id == DataPoint.id)
         .where(DataPoint.source.is_not(None))

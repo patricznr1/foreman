@@ -28,30 +28,48 @@ FROM python:3.12-slim@sha256:7a8b475003c4fe15a2cd4e55e5cfc2f3560bdc9333d624f24cd
 # dieselbe bleibt.
 COPY --from=ghcr.io/astral-sh/uv:0.12.6@sha256:88bc6eb1ccd4b82efd0e1b530caffabddf50dc2bf612e66c14ea25b8ee8a4d3d /uv /uvx /bin/
 
+# UV_PROJECT_ENVIRONMENT lenkt `uv sync` von einer .venv auf die Python-Installation
+# des Basisbilds um (uv-Doku, „Project environment path"): Die Pakete liegen damit
+# dort, wo `uvicorn`, `alembic` und `python` sie ohne Umweg finden.
+# UV_PYTHON_DOWNLOADS=never, damit uv keinen eigenen Interpreter nachlädt.
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/usr/local \
+    UV_PYTHON_DOWNLOADS=never
 
 WORKDIR /app
 
-# 1) Abhängigkeiten zuerst (Layer-Cache): Manifest + README (für Package-Metadaten) kopieren, dann auflösen.
-COPY pyproject.toml README.md ./
-
-# torch ZUERST und ausdrücklich aus dem CPU-Index. Die Vorgabe von PyPI zieht die
-# CUDA-Bibliotheken mit — mehrere Gigabyte, die auf einer Maschine ohne
-# Grafikkarte nie benutzt werden. Der Schritt steht hier und nicht nur in
-# [tool.uv.sources], weil die `uv pip`-Schnittstelle diesen Abschnitt NICHT
-# liest; er gilt für `uv sync`/`uv lock`.
+# 1) Abhängigkeiten zuerst (Layer-Cache): Manifest und Sperrdatei kopieren, dann
+#    genau das installieren, was in der Sperrdatei steht. Damit läuft im Betrieb
+#    der Stand, den die Prüfpipeline getestet und auditiert hat — nicht der, den
+#    der Paketindex am Tag des Baus gerade hergibt.
 #
-# Der zweite Aufruf lässt torch stehen: Die CPU-Variante erfüllt `torch>=2.2`
-# bereits, und uv installiert nichts nach, was schon passt.
-RUN uv pip install --system --no-cache torch --index-url https://download.pytorch.org/whl/cpu
-RUN uv pip install --system --no-cache .
+#    --locked               Der Bau bricht ab, wenn uv.lock nicht zu pyproject.toml
+#                           passt, statt still neu aufzulösen.
+#    --no-dev               Keine Entwicklungsgruppen. Das Extra `dev` installiert
+#                           `uv sync` ohnehin nur auf Anforderung.
+#    --inexact              Vorhandenes bleibt stehen. Ohne den Schalter entfernt
+#                           `uv sync` das pip des Basisbilds, und Schritt 2 ruft es.
+#    --no-install-project   FOREMAN selbst wird nicht als Paket installiert; der
+#                           Code kommt in Schritt 3 über src/ und PYTHONPATH.
+#
+#    torch kommt dabei aus dem CPU-Index: `uv sync` liest [tool.uv.sources] in
+#    pyproject.toml, die Sperrdatei führt Index und Prüfsummen mit. Die Vorgabe
+#    von PyPI zöge die CUDA-Bibliotheken mit — mehrere Gigabyte, die auf einer
+#    Maschine ohne Grafikkarte nie benutzt werden.
+COPY pyproject.toml uv.lock ./
+
+RUN uv sync --locked --no-dev --inexact --no-install-project --no-cache
 
 # 2) NER-Modell für die Freitext-Maskierung (Research §5.3 b).
 #    ~560 MB — bewusst im Image, damit der heiße Pfad ohne Laufzeit-Download startet.
-RUN python -m spacy download de_core_news_lg
+#    `spacy download` ruft pip. Danach braucht das Abbild keines mehr: Zur Laufzeit
+#    wird nichts installiert, und das pip des Basisbilds stünde sonst mit seinen
+#    bekannten Schwachstellen im Abbild.
+RUN python -m spacy download de_core_news_lg \
+    && python -m pip uninstall --yes pip
 
 # 2a) Einbettungs-Modell (Snowflake Arctic v2.0, ~2,3 GB) — dieselbe Überlegung wie
 #     beim spaCy-Modell darüber: im Image, nicht zur Laufzeit.

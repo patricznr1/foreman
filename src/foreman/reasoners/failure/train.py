@@ -140,7 +140,8 @@ def train_and_evaluate(
         # die sklearn-Warnung zu fehlenden Feature-Namen ist hier redundant.
         warnings.filterwarnings("ignore", message=".*does not have valid feature names.*")
         classifier.fit(np.asarray(x_train, dtype=float), np.asarray(y_train, dtype=int))
-        proba_eval = classifier.predict_proba(np.asarray(x_eval, dtype=float))[:, 1]
+        proba_raw = classifier.predict_proba(np.asarray(x_eval, dtype=float))
+        proba_eval: list[float] = np.asarray(proba_raw, dtype=float)[:, 1].tolist()
     metrics = compute_metrics(y_eval, proba_eval)
     threshold = choose_threshold(y_eval, proba_eval, target_recall)
 
