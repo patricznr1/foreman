@@ -49,7 +49,7 @@ findings:
       no configuration switch to disable or protect it.
     observation_is_correct: true
     severity_as_scanned: "high"
-    severity_after_triage: "low (profile B) / medium (profile A)"
+    severity_after_triage: "low (profile A and B)"
     status: accepted
     profile: [A, B]
     justification: >
@@ -61,19 +61,22 @@ findings:
       no JWT, which is why the exception exists at all.
     depends_on: >
       Profile B: the endpoint is reachable only from the monitoring segment.
-      Profile A: NOT SATISFIED — the demo instance is internet-reachable and this
-      endpoint is genuinely open. Accepted for the demo because the data behind
-      it is synthetic and the metrics carry no identifiers.
+      Profile A: the reverse proxy forwards only /api/v1/ws to the backend and no
+      container publishes a port, so /metrics is not reachable from the internet
+      (checked against the demo on 2026-12-29: 404).
     compensating_controls:
       - "Dedicated registry without PII or resource identifiers"
       - "No write path; the endpoint is read-only counters"
+      - "Profile A: the reverse proxy does not route the path to the backend"
     open_work: >
-      The deployment assumption is currently written only in a test docstring
-      (tests/unit/test_routen_inventar.py:76), not in operational documentation.
-      SECURITY.md now carries it. A configuration switch to disable the endpoint
-      would make the assumption enforceable rather than merely stated.
+      The boundary rests on the deployment, not on the application: a deployment
+      that routes the backend publicly, as the Railway route in DEPLOY.md does,
+      exposes the endpoint. A configuration switch to disable the endpoint would
+      make the assumption enforceable rather than merely stated.
     evidence:
       - "tests/integration/test_metrics_endpoint.py"
+      - "deploy/caddy/foreman.caddy"
+      - "deploy/docker-compose.prod.yml"
       - "https://prometheus.io/docs/operating/security/"
     review_by: "2027-02-26"
 
@@ -270,12 +273,20 @@ findings:
       Partially mitigated by design: the login returns a uniform 401 that does not
       distinguish unknown user from wrong password, passwords are bcrypt-verified,
       and the demo instance has exactly one account whose password is public — so
-      brute force against profile A has nothing to gain. In profile B, with
-      per-user accounts, this is a genuine gap.
+      guessing that password has nothing to gain. That argument has two limits. The
+      handler hashes only for existing accounts, so the response time differs for
+      unknown ones. And verification runs synchronously on the event loop of a
+      single worker process, so a volume of login attempts affects the availability
+      of the whole API in either profile. In profile B, with per-user accounts, the
+      missing throttle is a genuine gap.
     remedy: >
-      Add per-IP and per-account throttling on the login route, and a general
-      request limiter, before any deployment with real accounts.
-    review_by: "2026-11-30"
+      Throttle the login per client address in the frontend or in Caddy — the
+      backend only sees the frontend's address. Slow down repeated failures per
+      account rather than locking it, because a lockout would let anyone block the
+      shared demo account. Hash for unknown accounts as well and move verification
+      off the event loop. Add a general request limiter before any deployment with
+      real accounts.
+    review_by: "2027-01-31"
 
   # ---------------------------------------------------------------------------
   - id: F-007
@@ -418,7 +429,7 @@ findings:
       file contains no credential.
     depends_on: >
       docker-compose.yml is never used to run an internet-reachable instance.
-      Deployment goes through the platform configuration, not through compose.
+      The public demo uses deploy/docker-compose.prod.yml, which publishes no port.
     review_by: "2027-02-26"
 
   # ---------------------------------------------------------------------------
@@ -706,19 +717,25 @@ findings:
     observation_is_correct: true
     severity_as_scanned: "medium — governance"
     severity_after_triage: >
-      no technical vulnerability: every change to date went through a pull request
-      with green CI, and there is a single maintainer with no other write access.
-      What is missing is the enforcement, and that distinction is exactly what a
-      reviewer should hold against this repository
-    status: planned
+      no technical vulnerability, a governance gap: there is a single maintainer and
+      no other account with write access, but without enforcement a change can reach
+      main with a failing check.
+    status: fixed
+    fixed_at: "2026-12-29"
     profile: [A, B]
+    justification: >
+      None was needed — the observation was correct.
     remedy: >
-      Protect the default branch: require the CI checks to pass, require a pull
-      request before merging, disallow force pushes and branch deletion. This is a
-      deliberate change to how the maintainer works — it makes a direct push to main
-      impossible, including in a hurry — and is therefore recorded here for decision
-      rather than applied silently.
-    review_by: "2026-11-26"
+      A repository ruleset covers the default branch: changes arrive through a pull
+      request, the three CI jobs must pass, force pushes and deletion are refused,
+      and the bypass list is empty. No approving review is required, because a
+      single maintainer cannot approve their own pull request. The ruleset lives in
+      GitHub's settings rather than in this repository;
+      `gh api repos/patricznr1/foreman/rules/branches/main` shows what is in force.
+    evidence:
+      - ".github/workflows/ci.yml"
+      - "https://github.com/patricznr1/foreman/rules"
+    review_by: "2027-02-26"
 
   - id: F-019
     title: "The JWT algorithm is a runtime setting rather than a fixed decision"
@@ -760,7 +777,8 @@ findings:
   - id: F-020
     title: "The frontend BFF has no explicit origin check on mutating requests"
     where:
-      - "frontend/next.config.ts"
+      - "frontend/app/api/session/route.ts"
+      - "frontend/app/api/v1/[...path]/route.ts"
     observation: >
       The BFF holds the JWT in an httpOnly, SameSite=Lax cookie and attaches it as a
       bearer token towards the backend. Mutating requests are not additionally
@@ -768,17 +786,29 @@ findings:
     observation_is_correct: true
     severity_as_scanned: "low — defence in depth"
     severity_after_triage: >
-      SameSite=Lax already blocks the classic cross-site POST, and no exploit path
-      has been demonstrated. The reason to add a check anyway is deployment: on
-      shared or sibling-subdomain infrastructure the cookie attribute alone is a
-      thinner boundary than it looks
-    status: planned
+      low. SameSite=Lax blocks the classic cross-site POST that relies on the session
+      cookie, but it does not cover the login route, which needs no cookie: without
+      an origin check a foreign page can sign a visitor in to an account of its
+      choosing. That path follows from the code; it was not replayed in a browser.
+    status: fixed
+    fixed_at: "2026-12-29"
     profile: [A, B]
+    justification: >
+      None was needed — the observation was correct.
     remedy: >
-      Check Origin (or Sec-Fetch-Site) on every mutating BFF route and reject what
-      does not match the deployment's own origin, keeping SameSite and httpOnly as
-      they are.
-    review_by: "2026-11-26"
+      Login, logout and every method of the /api/v1 proxy (GET included, because two
+      backend GET routes write) refuse a foreign origin with 403 before they call the
+      backend or touch the cookie. Sec-Fetch-Site decides where the browser sends
+      it (only same-origin and none pass, so sibling subdomains are refused);
+      otherwise Origin has to match Host, which a reverse proxy must therefore pass
+      through. A request with neither header passes, because the scripts under tools/
+      write with a cookie and send neither. The limit of that: a browser without
+      Sec-Fetch-Site sends no Origin on a GET navigation either, and can still reach
+      the two writing GET routes that way. SameSite and httpOnly stay as they are.
+    evidence:
+      - "frontend/lib/api/same-origin.ts"
+      - "frontend/app/api/origin.test.ts"
+    review_by: "2027-02-26"
 
   # ---------------------------------------------------------------------------
   # F-021 and F-022 share one root: the memory recall was filtered in exactly one
@@ -929,3 +959,35 @@ findings:
       attribution arrive (GROUND_TRUTH.md marks per-client MCP attribution as vision), a scope becomes
       possible and this entry is to be re-decided rather than extended.
     review_by: "2027-02-26"
+
+  - id: F-024
+    title: "LightGBM has a published memory-safety advisory with no fixed release"
+    where:
+      - "src/foreman/reasoners/failure/model.py"
+      - "src/foreman/api/deps.py"
+      - ".github/workflows/ci.yml"
+    observation: >
+      The dependency audit reports GHSA-fhjh-xqqj-cjf5 (CVE-2026-92786) against
+      lightgbm: a crafted text model can cause out-of-bounds writes during SHAP
+      prediction. The advisory names no fixed release, and the failure reasoner
+      runs a SHAP explainer on a text model.
+    observation_is_correct: true
+    severity_as_scanned: "high"
+    severity_after_triage: >
+      not reachable without control over the model file. The service loads the
+      artifact bundled in the repository, or the one an operator names, and no
+      route accepts a model
+    status: accepted
+    profile: [A, B]
+    depends_on: >
+      That the model file comes only from the repository or from a path the
+      operator sets with FOREMAN_FAILURE_MODEL_PATH. An upload, a download or any
+      other way for a model to arrive from outside ends this acceptance.
+    justification: >
+      There is no release to move to. The audit step ignores exactly this advisory
+      ID, so every other finding still fails the build, and the exception is to be
+      removed once a fixed release exists.
+    evidence:
+      - "src/foreman/api/deps.py"
+      - "src/foreman/reasoners/failure/artifacts/failure_lgbm"
+    review_by: "2027-01-31"

@@ -4,7 +4,7 @@
 >
 > **Spielregel:** Dieses Dokument wächst mit dem Code. Jeder Commit, der etwas baut, ergänzt hier den passenden Abschnitt — im selben Commit. So kann die Erklär-Doku nicht von der Realität abdriften.
 
-**Stand:** 2026-09-07 · Enthält das F2-Fundament (Skeleton, Schema, Migrationen, Auth, Datenschutz, Substrat-Smoke), F3 (Datenakquise & Adapterschicht), F4 (Drift-Reasoner), F-LLM (Modell-Gateway), F6 (Ereignisketten-Reasoner), F-SEM (semantische Notiz-Suche und Archiv über vier Quellen), F-PRED (Ausfallvorhersage), F-REC (LLM-Werker-Empfehlung), F7 (MCP-Schnittstelle), F5 (Dashboard-Backend und Live-Push), F5-FE (die gebauten Sektionen A–E, H–J samt Maschinenkarte und 3D-Synoptik), Sektion I (Audit-Trail und Topologie, Backend und Frontend), die Spiegelung ins Gedächtnis (seit August 2026), das Aussagen-Register und den Betrieb der Vorführinstanz auf Railway. Nicht gebaut und hier nur benannt: der vierte Reasoner (Wartungszyklen) und die Sektionen F (Wartung) und G (Belastung).
+**Stand:** 2026-12-29 · Enthält das F2-Fundament (Skeleton, Schema, Migrationen, Auth, Datenschutz, Substrat-Smoke), F3 (Datenakquise & Adapterschicht), F4 (Drift-Reasoner), F-LLM (Modell-Gateway), F6 (Ereignisketten-Reasoner), F-SEM (semantische Notiz-Suche und Archiv über vier Quellen), F-PRED (Ausfallvorhersage), F-REC (LLM-Werker-Empfehlung), F7 (MCP-Schnittstelle), F5 (Dashboard-Backend und Live-Push), F5-FE (die gebauten Sektionen A–E, H–J samt Maschinenkarte und 3D-Synoptik), Sektion I (Audit-Trail und Topologie, Backend und Frontend), die Spiegelung ins Gedächtnis (seit August 2026), das Aussagen-Register und den Betrieb der Vorführinstanz auf dem eigenen Server. Nicht gebaut und hier nur benannt: der vierte Reasoner (Wartungszyklen) und die Sektionen F (Wartung) und G (Belastung).
 
 > **Wo die Spielregel trägt:** Der Push-Hook `.claude/hooks/pre-push-walkthrough.py` sperrt seit dem 07.09.2026 jeden `git push`, der Anwendungscode ohne Nachtrag in diesem Dokument mitbringt — mit dem Ausweg `# Walkthrough-Ausnahme: <grund>` für Änderungen, die nichts Neues erklären. Seit dem 28.12.2026 zählt auch ein Commit mit, der im selben Befehl vor dem Push entsteht. Anlass: zwanzig Code-Commits zwischen dem 28.08. und dem 07.09.2026, kein einziger Nachtrag.
 
@@ -809,6 +809,8 @@ Ein Route-Handler-Proxy reicht `/api/v1`-Aufrufe ans Backend weiter und injizier
 **Warum existiert es / wo sitzt es?**
 Das Token bleibt vor Browser-JS geschützt und das Backend braucht keine CORS-Lockerung (chirurgisch, kein Backend-Change). Das Frontend spiegelt die Server-Autorisierung (Rollenmatrix 3.1), ersetzt sie nie — Guards leiten unerlaubte Direktaufrufe auf das rollenspezifische Landing.
 
+**Woher ein Aufruf kommt** (`frontend/lib/api/same-origin.ts`): Anmelden, Abmelden und jeder Proxy-Aufruf werden nur von der eigenen Oberfläche angenommen; von fremder Seite gibt es 403, bevor das Backend gerufen oder ein Cookie angefasst wird. Das Cookie allein reicht dafür nicht: Die Anmeldung braucht keines, und eine fremde Seite könnte den Browser sonst in ein Konto ihrer Wahl anmelden. Der Browser sagt in `Sec-Fetch-Site`, woher eine Anfrage stammt; fehlt die Angabe, muss `Origin` zum `Host` passen — ein vorgeschalteter Proxy muss den `Host`-Header deshalb durchreichen. Ohne beide Angaben läuft der Aufruf durch, weil die Werkzeuge unter `tools/` so mit ihrem Cookie schreiben. Die Grenze davon: Ein Browser ohne `Sec-Fetch-Site` sendet bei einer Navigation per GET auch kein `Origin` und erreicht so die schreibenden GET-Routen. Geprüft werden auch Lese-Abrufe: Zwei Backend-Routen (`substrate/smoke`, `topology`) schreiben bei GET, und bei einer Navigation von fremder Seite schickt der Browser das Cookie mit.
+
 ### Atome, Shell & Durchstich (`frontend/components/`, `frontend/views/overview/`)
 
 **Was tut es?**
@@ -951,13 +953,13 @@ Führt jede Aussage, die über FOREMAN nach draussen gehen darf: mit Belegstatus
 **Warum existiert es / wo sitzt es?**
 Damit eine Zahl, die einmal gemessen wurde, nicht als Wahrheit weiterlebt, wenn sich das System längst geändert hat. `pruefe_register.py` hält Struktur und Ansicht zusammen (läuft in der CI, seit 07.09.2026), `pruefe_registerzahlen.py` sagt vor jeder externen Unterlage, welche Kennzahl seit ihrer Messung gewandert ist — bewusst kein Gate, denn Testzahlen wandern mit jedem Commit. Was das Werkzeug **nicht** sieht: eine tragende Bedingung in Prosa. Am 07.09.2026 standen zwei Einträge zwölf Tage lang auf gültig, deren Bedingung längst gekippt war (C-056, C-057 → C-126, C-127). Der ganze Vertrag: GROUND_TRUTH §23.
 
-### Betrieb der Vorführinstanz (`DEPLOY.md`, `railway.toml`, `frontend/railway.toml`, `railway.worker.toml`)
+### Betrieb der Vorführinstanz (`deploy/`)
 
 **Was tut es?**
-Beschreibt, wie die öffentliche Demo unter `www.foreman-demo.de` läuft: vier Dienste bei einem Plattformanbieter — Zeitreihen-Datenbank, Backend, Frontend und ein Live-Worker, der den Zwilling-Park fortlaufend Messwerte erzeugen lässt. Die Sprachmodell-Aufrufe der Demo gehen an einen Cloud-Anbieter mit gedrosselter Rate und Kostendeckel; das Gedächtnis ist angebunden.
+Beschreibt, wie die öffentliche Demo unter `www.foreman-demo.de` läuft: vier Dienste auf einem eigenen Server mit Docker Compose — Zeitreihen-Datenbank, Backend, Frontend und ein Live-Worker, der den Zwilling-Park fortlaufend Messwerte erzeugen lässt. Davor steht Caddy als Reverse Proxy: Von außen erreichbar sind das Frontend und vom Backend allein der Live-WebSocket. Die Sprachmodell-Aufrufe der Demo gehen an einen Cloud-Anbieter mit gedrosselter Rate und Kostendeckel; das Gedächtnis ist angebunden.
 
 **Warum existiert es / wo sitzt es?**
-Damit jemand die Plattform ansehen kann, ohne sie zu installieren — mit geteiltem Vorführkonto, simulierten Daten und den fünf ehrlichen Hinweisen aus dem README. Die Demo ist bewusst nicht das Zielbild: Das ist ein Betrieb im Anlagennetz mit echten Daten und eigenen Konten (SECURITY.md, zwei Profile). Was die Konfigurationsdateien nicht können — Variablen, Geheimnisse, die eigene Domain —, steht als Anleitung in DEPLOY.md.
+Damit jemand die Plattform ansehen kann, ohne sie zu installieren — mit geteiltem Vorführkonto, simulierten Daten und den fünf ehrlichen Hinweisen aus dem README. Die Demo ist bewusst nicht das Zielbild: Das ist ein Betrieb im Anlagennetz mit echten Daten und eigenen Konten (SECURITY.md, zwei Profile). Aufbau, Geheimnisse, Sicherung und Wiederherstellung stehen in `deploy/README.md`; `DEPLOY.md` samt `railway.toml`, `frontend/railway.toml` und `railway.worker.toml` beschreibt den Weg über Railway.
 
 ### Beispiel-Schablone (zum Kopieren pro neuem Modul)
 

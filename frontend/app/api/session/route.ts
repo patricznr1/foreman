@@ -8,6 +8,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { invalidFields, isClientError } from "@/lib/api/backend-error";
+import { rejectForeignOrigin } from "@/lib/api/same-origin";
 import {
   SESSION_COOKIE,
   SESSION_MAX_AGE,
@@ -49,6 +50,11 @@ function loginInputMessage(payload: unknown): string {
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const abgelehnt = rejectForeignOrigin(request);
+  if (abgelehnt !== null) {
+    return abgelehnt;
+  }
+
   const body = (await request.json().catch(() => ({}))) as LoginBody;
   if (!body.email || !body.password) {
     return NextResponse.json({ detail: "E-Mail und Passwort erforderlich" }, { status: 400 });
@@ -111,7 +117,12 @@ export async function POST(request: Request): Promise<NextResponse> {
   return NextResponse.json(user);
 }
 
-export async function DELETE(): Promise<NextResponse> {
+export async function DELETE(request: Request): Promise<NextResponse> {
+  const abgelehnt = rejectForeignOrigin(request);
+  if (abgelehnt !== null) {
+    return abgelehnt;
+  }
+
   const store = await cookies();
   store.delete(SESSION_COOKIE);
   return NextResponse.json({ ok: true });

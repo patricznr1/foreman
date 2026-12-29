@@ -61,7 +61,7 @@ python scripts/check_compliance.py && python scripts/check_findings.py && uv run
 
 # dependency audit, same invocation as CI
 uv export --no-hashes --no-emit-project --format requirements-txt > /tmp/requirements.txt
-uv run pip-audit -r /tmp/requirements.txt --progress-spinner off
+uv run pip-audit -r /tmp/requirements.txt --progress-spinner off --ignore-vuln GHSA-fhjh-xqqj-cjf5   # F-024
 ```
 
 Integration tests need a real TimescaleDB with pgvector; point
