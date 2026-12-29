@@ -156,11 +156,16 @@ jobs:
         #
         # Bewusst eng gefasst (`+cpu` am Zeilenende), damit nicht versehentlich
         # eine andere Marke mitverschwindet — die wäre dann ungeprüft.
+        #
+        # EINE AUSNAHME, nach Kennung: GHSA-fhjh-xqqj-cjf5 (lightgbm) hat keine
+        # behobene Version. Begründung, Bedingung und Wiedervorlage stehen in
+        # security/findings.yaml unter F-024. Jeder andere Fund bleibt rot.
         run: |
           uv export --no-hashes --no-emit-project --format requirements-txt \
             | sed -E 's/^([A-Za-z0-9._-]+==[0-9][^+ ]*)\+cpu/\1/' > /tmp/requirements.txt
           grep -E '^torch==' /tmp/requirements.txt || true
-          uv run pip-audit -r /tmp/requirements.txt --progress-spinner off
+          uv run pip-audit -r /tmp/requirements.txt --progress-spinner off \
+            --ignore-vuln GHSA-fhjh-xqqj-cjf5
 
   secret-scan:
     name: secrets · betterleaks
