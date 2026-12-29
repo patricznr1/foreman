@@ -38,13 +38,13 @@ you are looking at*. They are deliberately different.
 
 | | **A — Public demo** (what you can click today) | **B — On-premises** (what the platform is built for) |
 |---|---|---|
-| Reachability | Public internet, Railway | Plant network, behind the operator's perimeter |
+| Reachability | Public internet: an own server (netcup) behind a Caddy reverse proxy that forwards to the frontend and, for the live WebSocket, to the backend | Plant network, behind the operator's perimeter |
 | Data | Synthetic only, from the simulation adapter | Real machine and maintenance data |
 | Personal data | None in the field; shared login, notes are name-redacted before storage | Real worker data, pseudonymized at the adapter layer |
 | Credentials | One shared demo account, published in the README on purpose | Per-user accounts provisioned by the operator |
 | Language model | Cloud model only, request rate throttled per backend, hard spend cap | Local model first (self-hosted), cloud optional and switchable off |
-| `/metrics` | Reachable, no authentication | Expected on the monitoring segment only |
-| Transport, WAF, network policy | Provided by the platform | Provided by the operator's infrastructure |
+| `/metrics` | Not routed from the internet; no authentication inside the server | Expected on the monitoring segment only |
+| Transport, WAF, network policy | TLS and routing by Caddy, no published container ports, no WAF configured by this repository | Provided by the operator's infrastructure |
 | Purpose | Being looked at | Being used |
 
 Profile B is the design target and is what the architecture, the data model and the
@@ -90,8 +90,9 @@ policy. What FOREMAN sends it, and what it does with what comes back, *is* in sc
 
 Adversary and asset model, in the order that matters here.
 
-**What an attacker can reach.** In profile A: everything a demo user can reach, plus any
-unauthenticated route. In profile B: whatever the plant network exposes to them. The
+**What an attacker can reach.** In profile A: the login, everything a demo user can reach
+through the frontend, and the live WebSocket at `/api/v1/ws`; the reverse proxy routes no
+other path to the backend. In profile B: whatever the plant network exposes to them. The
 strongest realistic in-application adversary is someone who can write arbitrary text into
 the system — a worker note, a machine name, an alarm message — and thereby into the
 context of a language-model reasoner. That path is modelled explicitly in
@@ -161,9 +162,14 @@ login box is reached.
 counters with deliberately low-cardinality labels and no machine, data-point or person
 identifiers (`src/foreman/observability/metrics.py`). In FOREMAN's model, as in
 Prometheus's own, access control for this endpoint sits at the network boundary, and
-metric contents are not treated as secrets. **In profile A that boundary does not exist**
-— the endpoint is genuinely reachable from the internet, and we accept that for the demo.
-Reports that its *contents* leak something we did not intend are in scope and welcome.
+metric contents are not treated as secrets. **In profile A that boundary is the reverse
+proxy:** [`deploy/caddy/foreman.caddy`](deploy/caddy/foreman.caddy) sends only
+`/api/v1/ws` to the backend and no container publishes a port, so `/metrics` is not
+reachable from the internet. This rests on the deployment, not on the application — a
+deployment that routes the backend publicly, as the Railway route in
+[`DEPLOY.md`](DEPLOY.md) does, exposes the endpoint. Reports of a path from the internet
+to `/metrics` on the demo, or that its *contents* leak something we did not intend, are in
+scope and welcome.
 
 **Denial of service by resource exhaustion.** Rate limiting exists for language-model
 consumption and on the MCP interface, not across the API — `GROUND_TRUTH.md` §10.4 now
@@ -270,7 +276,8 @@ wrong, the register is where to attack.
 ## 9. Supported versions
 
 There are no releases. `main` is the only supported state, and it moves. The public demo
-tracks `main`.
+is rolled out by hand from `main` ([`deploy/README.md`](deploy/README.md) §7) and can lag
+behind it.
 
 | Version | Supported |
 |---|---|

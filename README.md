@@ -144,7 +144,7 @@ FOREMAN builds on an **external, biologically inspired memory substrate** that i
 | **Frontend** | Next.js 15 (App Router), React 19, Tailwind CSS 4, bespoke SVG (no charting library) |
 | **Industrial connectivity** | asyncua (OPC UA), paho-mqtt, pymodbus — *target picture, not yet installed*; the only adapter built so far is the simulation one ([GROUND_TRUTH.md](GROUND_TRUTH.md) §3) |
 | **Integration** | Model Context Protocol (MCP) SDK |
-| **Operations** | Docker Compose (local development) · Railway (public demo, see [DEPLOY.md](DEPLOY.md)) |
+| **Operations** | Docker Compose: local development, and the public demo on an own server behind Caddy (see [deploy/README.md](deploy/README.md)); [DEPLOY.md](DEPLOY.md) describes the Railway route |
 
 ---
 
@@ -156,12 +156,13 @@ foreman/
 ├── GROUND_TRUTH.md        ← the specification (single source of truth)
 ├── CLAIMS.md              ← generated view of the claims register (what may be said, with evidence)
 ├── SECURITY.md            ← threat model, deployment profiles, what counts as a finding
-├── DEPLOY.md              ← the public demo on Railway, step by step
+├── DEPLOY.md              ← deploying on Railway, step by step
 ├── AGENTS.md · REVIEW.md  ← the same context for coding agents and reviewers
 ├── pyproject.toml         ← deps + strict typing/lint/test config
 ├── docker-compose.yml     ← TimescaleDB + app for local development
 ├── Dockerfile             ← backend runtime image (incl. NER model)
 ├── railway.toml · railway.worker.toml · frontend/railway.toml ← Railway config-as-code
+├── deploy/                ← the public demo on its own server: Compose file, Caddy site, backups
 ├── src/foreman/           ← application package (api · core · db · reasoners · llm · embeddings · mcp · substrate · …)
 ├── migrations/            ← Alembic migrations (schema + TimescaleDB setup)
 ├── tests/                 ← unit + integration tests

@@ -13,12 +13,11 @@
 
 # FOREMAN auf Railway — Deploy-Anleitung
 
-**Stand:** 2026-09-07 · Etappen 1–3 ausgerollt. Die Vorführinstanz läuft unter
-**https://www.foreman-demo.de** (eigene Domain, §3.4a; der nackte Name leitet per HTTP dorthin um).
+**Stand:** 2026-12-29 · Diese Anleitung beschreibt den Weg über Railway. Die Vorführinstanz
+unter **https://www.foreman-demo.de** läuft nicht dort, sondern auf einem eigenen Server:
 
 > **Betrieb auf dem eigenen Server:** `deploy/README.md` — Aufbau mit Docker Compose,
-> Übernahme der Datenbank von Railway, Sicherung und Wiederherstellung. Diese Anleitung
-> beschreibt den Weg über Railway.
+> Übernahme der Datenbank von Railway, Sicherung und Wiederherstellung.
 
 **Ziel von Etappe 1:** FOREMAN **Backend + TimescaleDB + Frontend** online und
 vorführbar. Das Gedächtnis-Substrat (NEXUS) ist seit **Etappe 2** angebunden (§7,
@@ -194,9 +193,10 @@ Warten, bis der DB-Service **läuft**.
 4. **Öffentliche Domain** generieren → das ist die FOREMAN-URL für den Browser.
 5. **Verifizieren:** `https://<frontend-domain>/login` lädt die Login-Maske.
 
-### 3.4a Eigene Domain (Demo: `foreman-demo.de`)
+### 3.4a Eigene Domain (Beispiel: `foreman-demo.de`)
 
-Die Vorführinstanz hängt seit dem 07.09.2026 an einer eigenen Domain. Railway
+Der Aufbau für eine eigene Domain an einem Railway-Deployment, am Beispiel der Demo-Domain
+(auf dem eigenen Server macht das Caddy, `deploy/README.md` §2). Railway
 kennt nur **CNAME**-Ziele, keine festen IP-Adressen — das bestimmt den Aufbau:
 
 1. **Bei Railway:** Frontend-Service → Settings → Networking → *Custom Domain*, oder
