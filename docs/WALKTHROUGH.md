@@ -807,6 +807,8 @@ Ein Route-Handler-Proxy reicht `/api/v1`-Aufrufe ans Backend weiter und injizier
 **Warum existiert es / wo sitzt es?**
 Das Token bleibt vor Browser-JS geschützt und das Backend braucht keine CORS-Lockerung (chirurgisch, kein Backend-Change). Das Frontend spiegelt die Server-Autorisierung (Rollenmatrix 3.1), ersetzt sie nie — Guards leiten unerlaubte Direktaufrufe auf das rollenspezifische Landing.
 
+**Woher ein Aufruf kommt** (`frontend/lib/api/same-origin.ts`): Anmelden, Abmelden und jeder Proxy-Aufruf werden nur von der eigenen Oberfläche angenommen; von fremder Seite gibt es 403, bevor das Backend gerufen oder ein Cookie angefasst wird. Das Cookie allein reicht dafür nicht: Die Anmeldung braucht keines, und eine fremde Seite könnte den Browser sonst in ein Konto ihrer Wahl anmelden. Der Browser sagt in `Sec-Fetch-Site`, woher eine Anfrage stammt; fehlt die Angabe, muss `Origin` zum `Host` passen — ein vorgeschalteter Proxy muss den `Host`-Header deshalb durchreichen. Ohne beide Angaben läuft der Aufruf durch, weil die Werkzeuge unter `tools/` so mit ihrem Cookie schreiben. Die Grenze davon: Ein Browser ohne `Sec-Fetch-Site` sendet bei einer Navigation per GET auch kein `Origin` und erreicht so die schreibenden GET-Routen. Geprüft werden auch Lese-Abrufe: Zwei Backend-Routen (`substrate/smoke`, `topology`) schreiben bei GET, und bei einer Navigation von fremder Seite schickt der Browser das Cookie mit.
+
 ### Atome, Shell & Durchstich (`frontend/components/`, `frontend/views/overview/`)
 
 **Was tut es?**

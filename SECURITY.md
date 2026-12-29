@@ -208,22 +208,25 @@ assumption is, what the status is (`accepted` · `planned` · `fixed` · `disput
 where the evidence sits. `scripts/check_findings.py` verifies in CI that every referenced
 path still exists and that no review date has lapsed.
 
-The register is not an argument that nothing is wrong. Of its twenty-three entries, six are
-accepted risks with the condition of that acceptance written down, **three are open work**,
-thirteen are already closed, and one is a documented false positive. None of the three
-open entries is an unqualified defect any more: each carries the reason it is still open,
-and each names what would have to change for that to stop being a good reason.
+The register is not an argument that nothing is wrong. Of its twenty-four entries, seven are
+accepted risks with the condition of that acceptance written down, **one is open work**,
+fifteen are already closed, and one is a documented false positive. The open entry is the
+missing login and request throttle (F-006): it carries the reason it is still open, and
+names what would have to change for that to stop being a good reason.
 
-Five of the thirteen closed entries were documentation claiming a control the code did not
+Five of the fifteen closed entries were documentation claiming a control the code did not
 have: an API-wide rate limiter; CI gates for secret scanning and dependency auditing; a
 cyclomatic-complexity gate; a posture file that did not match its own declared schema; and
 two guarantees stated more strongly than they hold. Four more were authorization defects,
 and those are the ones worth reading in full. Two were operational: the container images
 are pinned by digest, the way the pipeline already pinned its actions, and the two probes
 are separated — a liveness probe that stays green without the database, and a readiness
-probe that does not. The last two hardened the startup configuration so that it refuses to
+probe that does not. Two more hardened the startup configuration so that it refuses to
 guess: the deployment environment has no default at all, because a default would have to
-guess it, and the JWT algorithm moved from a setting to a constant (F-005, F-019).
+guess it, and the JWT algorithm moved from a setting to a constant (F-005, F-019). The last
+two turned an intention into an enforced control: the CI jobs are required before `main`
+changes (F-018), and the frontend refuses requests from a foreign origin to the login,
+logout and API proxy routes (F-020).
 
 Two reasoner triggers checked the caller's role but not which machines the caller may see
 (F-016, F-017) — the check existed in the neighbouring reasoner and in the read routes

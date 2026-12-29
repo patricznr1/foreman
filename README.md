@@ -313,10 +313,10 @@ what secrets are set to.
 
 - [`SECURITY.md`](SECURITY.md) — threat model, trust boundaries, the two deployment
   profiles, and what does and does not count as a vulnerability here
-- [`security/findings.yaml`](security/findings.yaml) — twenty-three findings a review is likely
+- [`security/findings.yaml`](security/findings.yaml) — twenty-four findings a review is likely
   to surface, each with the observation, whether it is correct, the deployment assumption
-  behind any acceptance, and its status. Six are accepted risks with that condition
-  recorded, three are open work, thirteen are already closed, one is a documented false
+  behind any acceptance, and its status. Seven are accepted risks with that condition
+  recorded, one is open work, fifteen are already closed, one is a documented false
   positive. Verified in CI by `scripts/check_findings.py`, including these counts.
 - [`REVIEW.md`](REVIEW.md) · [`AGENTS.md`](AGENTS.md) — the same context for automated
   reviewers and coding agents

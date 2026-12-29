@@ -6,10 +6,12 @@
 //         CORS-Lockerung (chirurgisch, kein Backend-Change). GENERISCHER Proxy
 //         (GET/POST/PATCH/DELETE): die Read-only-/„keine-Aktorik"-Garantie liegt
 //         im BACKEND (es exponiert nichts Schaltbares), nicht in dieser Schicht;
-//         Auth wird hier erzwungen (401 ohne gültiges Cookie).
+//         Auth wird hier erzwungen (401 ohne gültiges Cookie), ebenso die
+//         Herkunft jedes Aufrufs (403 von fremder Seite).
 //  Architektur-Einordnung: BFF-Route-Handler (Schicht 1, server-seitig).
 // ============================================================
 import { NextResponse } from "next/server";
+import { rejectForeignOrigin } from "@/lib/api/same-origin";
 import { backendUrl, getSessionToken } from "@/lib/auth/session";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
@@ -39,6 +41,13 @@ export function timeoutFor(method: string, path: string[]): number {
 }
 
 async function proxy(request: Request, path: string[]): Promise<Response> {
+  // Jede Methode: auch GET-Routen des Backends schreiben (substrate/smoke,
+  // topology), und SameSite=Lax schickt das Cookie bei fremder Navigation mit.
+  const abgelehnt = rejectForeignOrigin(request);
+  if (abgelehnt !== null) {
+    return abgelehnt;
+  }
+
   const token = await getSessionToken();
   if (token === null) {
     return NextResponse.json({ detail: "Nicht angemeldet" }, { status: 401 });
