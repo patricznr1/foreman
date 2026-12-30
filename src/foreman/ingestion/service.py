@@ -44,6 +44,7 @@ from foreman.ingestion.semantic import (
     lade_anlagenbezug,
     maskiere,
     notiz_payload,
+    produktionslauf_payload,
     record_semantic_event,
     wartung_payload,
 )
@@ -296,19 +297,7 @@ class IngestionService:
         await self._mirror(
             machine_id=None,  # Produktionskontext liegt auf Linien-Ebene
             event_type="production_run",
-            payload={
-                # Produktionsläufe sind KEINE Archiv-Quelle (§15.9 kennt
-                # note/maintenance/alarm). Die Herkunft steht trotzdem drin —
-                # sie macht den Treffer im Gedächtnis einordenbar, auch ohne
-                # Rückweg in eine Archiv-Trefferliste.
-                "source_type": "production_run",
-                "source_id": lauf.id,
-                "product_code": event.product_code,
-                "order_id": event.order_id,
-                "line_id": event.line_id,
-                "started_at": event.started_at.isoformat(),
-                "ended_at": event.ended_at.isoformat() if event.ended_at else None,
-            },
+            payload=produktionslauf_payload(lauf),
         )
 
     async def _write_maintenance(self, event: MaintenanceRecord) -> None:

@@ -13,8 +13,9 @@ from collections.abc import Sequence
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
-from foreman.api.deps import ResourceScopeDep, SessionDep
+from foreman.api.deps import ResourceScopeDep, SessionDep, SubstrateClientDep
 from foreman.db.models import ProductionRun
+from foreman.ingestion.semantic import produktionslauf_payload, record_semantic_event
 from foreman.schemas.resources import ProductionRunCreate, ProductionRunRead
 
 router = APIRouter(prefix="/production_runs", tags=["production_runs"])
@@ -22,7 +23,10 @@ router = APIRouter(prefix="/production_runs", tags=["production_runs"])
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ProductionRunRead)
 async def create_production_run(
-    body: ProductionRunCreate, session: SessionDep, scope: ResourceScopeDep
+    body: ProductionRunCreate,
+    session: SessionDep,
+    scope: ResourceScopeDep,
+    substrate: SubstrateClientDep,
 ) -> ProductionRun:
     await scope.require_line(body.line_id)
     data = body.model_dump()
@@ -31,7 +35,16 @@ async def create_production_run(
         data.pop("started_at", None)
     obj = ProductionRun(**data)
     session.add(obj)
-    await session.flush()
+    await session.flush()  # Schlüssel und Server-Default vor der Spiegelung (§12.4)
+    # Spiegelung ins Gedächtnis wie auf dem Adapter-Weg — Begründung im
+    # Wartungs-Schreibweg (`maintenance_events.py`).
+    await record_semantic_event(
+        session,
+        machine_id=None,  # Produktionskontext liegt auf Linien-Ebene
+        event_type="production_run",
+        payload=produktionslauf_payload(obj),
+        substrate=substrate,
+    )
     await session.refresh(obj)
     return obj
 

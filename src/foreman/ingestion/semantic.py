@@ -20,7 +20,15 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from foreman.core.redact import Redactor
-from foreman.db.models import Alarm, Component, Machine, MaintenanceEvent, SemanticEvent, WorkerNote
+from foreman.db.models import (
+    Alarm,
+    Component,
+    Machine,
+    MaintenanceEvent,
+    ProductionRun,
+    SemanticEvent,
+    WorkerNote,
+)
 from foreman.substrate.client import SubstrateClient
 from foreman.substrate.content import baue_inhalt, ereigniszeit
 
@@ -230,6 +238,27 @@ def alarm_payload(
         "raised_at": alarm.raised_at.isoformat(),
         "message": masked_message,
         **bezugsfelder(bezug),
+    }
+
+
+def produktionslauf_payload(lauf: ProductionRun) -> dict[str, object]:
+    """Baut die Spiegel-Nutzlast eines Produktionslaufs — für BEIDE Schreibwege.
+
+    Ohne Anlagenbezug und ohne Maskierung: Der Lauf hängt an der Linie, nicht an
+    einer Maschine, und führt keinen Freitext.
+
+    Produktionsläufe sind KEINE Archiv-Quelle (§15.9 kennt note/maintenance/alarm).
+    Die Herkunft steht trotzdem drin — sie macht den Treffer im Gedächtnis
+    einordenbar, auch ohne Rückweg in eine Archiv-Trefferliste.
+    """
+    return {
+        "source_type": "production_run",
+        "source_id": lauf.id,
+        "product_code": lauf.product_code,
+        "order_id": lauf.order_id,
+        "line_id": lauf.line_id,
+        "started_at": lauf.started_at.isoformat(),
+        "ended_at": lauf.ended_at.isoformat() if lauf.ended_at else None,
     }
 
 

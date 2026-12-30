@@ -95,6 +95,8 @@ Stellt für jede Stammdaten- und Ereignis-Ressource Anlegen, Auflisten und Einze
 **Warum existiert es / wo sitzt es?**
 Die fachliche Oberfläche der Plattform. Bei Wartungen, Alarmen und Schichtberichten greifen die Schreibpfade automatisch die Datenschutz-Schicht: Personen-Felder werden tokenisiert, Schichtbericht-Texte maskiert.
 
+Was hier von Hand eingetragen wird, geht wie auf dem Adapter-Weg auch ins Gedächtnis: Schichtnotizen, Wartungen, Alarme und Produktionsläufe.
+
 Ein Alarm entsteht immer unquittiert. Wer beim Anlegen eine Quittierung mitschickt, bekommt eine Ablehnung (422), denn quittieren darf nur, wer die Rolle dafür hat, unter eigenem Namen und mit Prüfeintrag.
 
 ### Ingestion-Endpunkt (`api/routers/readings.py`)
