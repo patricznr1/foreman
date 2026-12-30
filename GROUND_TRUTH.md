@@ -149,7 +149,7 @@ Drei Schichten:
 ### Reasoner-Routen (Drift, ab F4)
 
 - `GET /api/v1/reasoners/drift/alarms` — Auflistung der Drift-Warnungen (`code=DRIFT`), optional gefiltert nach `machine_id` und `acknowledged`.
-- `POST /api/v1/reasoners/drift/alarms/{alarm_id}/acknowledge` — **HITL-Quittierung** einer Drift-Warnung. Auth-pflichtig; `acknowledged_by` wird als HMAC-Token über die `users.id` abgelegt (§8). **Keine Aktorik** — setzt nur den Quittierungs-Status.
+- `POST /api/v1/reasoners/drift/alarms/{alarm_id}/acknowledge` — **HITL-Quittierung** einer Drift-Warnung. Auth-pflichtig; `acknowledged_by` wird als HMAC-Token über die `users.id` abgelegt (§8). **Keine Aktorik** — setzt nur den Quittierungs-Status. **Einziger Weg zu einer Quittierung:** `POST /api/v1/alarms` weist `acknowledged_at` und `acknowledged_by` für jede Rolle mit 422 ab (seit 30.12.2026). Bis dahin konnte jeder angemeldete Nutzer einen bereits quittierten Alarm anlegen, auch im Namen einer anderen Person und ohne Prüfeintrag.
 - `GET /metrics` — Prometheus-Format (§11.2), Root-Ebene, in der Auth-Whitelist (Scraper hat kein JWT). Request-/Latenz-Zähler je Reasoner + Drift-Kennzahlen (Detektionsverzug, Fehlalarm-Zähler).
 
 ### Reasoner-Routen (Ereignisketten, ab F6)

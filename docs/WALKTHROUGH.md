@@ -97,6 +97,8 @@ Die fachliche Oberfläche der Plattform. Bei Wartungen, Alarmen und Schichtberic
 
 Was hier von Hand eingetragen wird, geht wie auf dem Adapter-Weg auch ins Gedächtnis: Schichtnotizen, Wartungen, Alarme und Produktionsläufe.
 
+Ein Alarm entsteht immer unquittiert. Wer beim Anlegen eine Quittierung mitschickt, bekommt eine Ablehnung (422), denn quittieren darf nur, wer die Rolle dafür hat, unter eigenem Namen und mit Prüfeintrag.
+
 ### Ingestion-Endpunkt (`api/routers/readings.py`)
 
 **Was tut es?**
