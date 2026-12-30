@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -190,6 +191,87 @@ async def test_alarm_ueber_http_wird_gespiegelt(
     assert payload["source_id"] == alarm_id
     assert payload["code"] == "AXIS_VIB_WARN"
     assert payload["raised_at"], "ohne Auslösezeitpunkt ist eine Wiederholung nicht erkennbar"
+
+
+async def _linie(c: AsyncClient) -> int:
+    r = await c.post("/api/v1/lines", json={"label": "Linie 1"})
+    assert r.status_code == 201, r.text
+    return int(r.json()["id"])
+
+
+async def test_produktionslauf_ueber_http_wird_gespiegelt(
+    auth_client: AsyncClient, test_settings: Settings
+) -> None:
+    """Der vierte Schreibweg: Der Adapter spiegelte Produktionsläufe, HTTP nicht."""
+    line_id = await _linie(auth_client)
+
+    r = await auth_client.post(
+        "/api/v1/production_runs",
+        json={
+            "line_id": line_id,
+            "product_code": "P-100",
+            "order_id": "A42",
+            "started_at": "2026-12-29T06:00:00+00:00",
+            "ended_at": "2026-12-29T14:00:00+00:00",
+        },
+    )
+    assert r.status_code == 201, r.text
+
+    zeilen = await _spiegel(test_settings, "production_run")
+    assert len(zeilen) == 1, "der HTTP-Schreibweg hat nicht gespiegelt"
+    # Produktionskontext liegt auf Linien-Ebene, die Zeile trägt keine Maschine.
+    assert zeilen[0].machine_id is None
+    # Die ganze Nutzlast: Sie ist der Vertrag, den der Adapter-Weg schon erfüllt.
+    assert dict(zeilen[0].payload or {}) == {
+        "source_type": "production_run",
+        "source_id": int(r.json()["id"]),
+        "product_code": "P-100",
+        "order_id": "A42",
+        "line_id": line_id,
+        "started_at": "2026-12-29T06:00:00+00:00",
+        "ended_at": "2026-12-29T14:00:00+00:00",
+    }
+
+
+async def test_laufender_produktionslauf_traegt_den_startzeitpunkt_der_datenbank(
+    auth_client: AsyncClient, test_settings: Settings
+) -> None:
+    """Ohne `started_at` setzt die Datenbank den Beginn; der Satz braucht ihn trotzdem."""
+    line_id = await _linie(auth_client)
+
+    r = await auth_client.post(
+        "/api/v1/production_runs", json={"line_id": line_id, "product_code": "P-100"}
+    )
+    assert r.status_code == 201, r.text
+
+    zeilen = await _spiegel(test_settings, "production_run")
+    assert len(zeilen) == 1, "der HTTP-Schreibweg hat nicht gespiegelt"
+    payload = dict(zeilen[0].payload or {})
+    assert datetime.fromisoformat(str(payload["started_at"])) == datetime.fromisoformat(
+        r.json()["started_at"]
+    )
+    assert payload["ended_at"] is None
+
+
+async def test_gestoerte_gegenstelle_kostet_den_produktionslauf_nicht(
+    app: Any, auth_client: AsyncClient, test_settings: Settings
+) -> None:
+    """§9-Fallback auch hier: Der Lauf entsteht, die Referenz holt der Backfill."""
+    from foreman.api.deps import get_substrate_client
+
+    line_id = await _linie(auth_client)
+    app.dependency_overrides[get_substrate_client] = lambda: _KaputtesSubstrat()
+    try:
+        r = await auth_client.post(
+            "/api/v1/production_runs", json={"line_id": line_id, "product_code": "P-100"}
+        )
+    finally:
+        app.dependency_overrides.pop(get_substrate_client, None)
+
+    assert r.status_code == 201, "die gestörte Gegenstelle hat den Eintrag gekostet"
+    zeilen = await _spiegel(test_settings, "production_run")
+    assert len(zeilen) == 1, "ohne Spiegelzeile findet auch der Backfill sie nie"
+    assert zeilen[0].substrate_ref is None
 
 
 # ──────────────────────────────────────────────────────────────────────
