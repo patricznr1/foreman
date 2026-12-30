@@ -2,10 +2,12 @@
 #  FOREMAN — api/routers/alarms.py
 #  Zweck: CRUD für Alarme/Nothalt (/api/v1/alarms), §4.
 #  Architektur-Einordnung: HTTP-Schicht (Schicht 2). Nothalt = category=safety,
-#         severity=emergency. Die Quittierungs-Felder tragen die HITL-Semantik;
-#         der Quittierungs-Flow selbst kommt in F4 (hier nur Schema + Schreibpfad).
-#  Datenschutz (§8): `acknowledged_by` wird zu einem HMAC-Token über die user_id
-#         tokenisiert — nie Klartext.
+#         severity=emergency. Die Quittierungs-Felder werden hier nur GELESEN:
+#         `AlarmCreate` weist sie ab, gesetzt werden sie allein von der
+#         Quittier-Route (`reasoners/drift/router.py`) — mit Rollenprüfung,
+#         Identität aus dem Token und Prüfeintrag.
+#  Datenschutz (§8): `acknowledged_by` ist in der Ausgabe ein HMAC-Token, nie
+#         Klartext.
 #  Maschinen-Scope (§20.4): jede Route führt `ResourceScopeDep` — ein Alarm gehört
 #         zu genau einer Maschine und folgt deren Sichtbarkeit.
 # ============================================================
@@ -17,7 +19,6 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
 from foreman.api.deps import (
-    PseudonymizerDep,
     RedactorDep,
     ResourceScopeDep,
     SessionDep,
@@ -39,7 +40,6 @@ router = APIRouter(prefix="/alarms", tags=["alarms"])
 async def create_alarm(
     body: AlarmCreate,
     session: SessionDep,
-    pseudo: PseudonymizerDep,
     scope: ResourceScopeDep,
     redactor: RedactorDep,
     substrate: SubstrateClientDep,
@@ -48,11 +48,7 @@ async def create_alarm(
     data = body.model_dump()
     if data.get("raised_at") is None:
         data.pop("raised_at", None)  # Server-Default greift
-    acknowledged_by = data.pop("acknowledged_by", None)
-    obj = Alarm(
-        **data,
-        acknowledged_by=(pseudo.tokenize_worker(acknowledged_by) if acknowledged_by else None),
-    )
+    obj = Alarm(**data)
     session.add(obj)
     await session.flush()  # Schlüssel vor der Spiegelung (§12.4)
     # SPIEGELUNG INS GEDÄCHTNIS — siehe die ausführliche Begründung im

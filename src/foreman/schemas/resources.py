@@ -125,9 +125,27 @@ class AlarmCreate(BaseModel):
     message: str | None = None
     raised_at: datetime | None = None
     cleared_at: datetime | None = None
-    acknowledged_at: datetime | None = None
-    # Input: user_id der quittierenden Person → wird zu HMAC-Token tokenisiert.
-    acknowledged_by: str | None = Field(default=None, max_length=128)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _quittierung_entsteht_nicht_beim_anlegen(cls, data: object) -> object:
+        """Weist eine mitgeschickte Quittierung ab (422), statt sie zu übernehmen.
+
+        Quittieren heißt „ein Mensch hat das behandelt" (§8). Das prüft die
+        Quittier-Route: Rolle, Identität aus dem Token, Prüfeintrag in derselben
+        Transaktion. Über das Anlegen ließe sich alles drei umgehen.
+
+        Abgewiesen statt still verworfen, wie `author` bei der Schichtnotiz. Ein
+        ausdrückliches `null` behauptet keine Quittierung und bleibt erlaubt.
+        """
+        if isinstance(data, dict) and any(
+            data.get(feld) is not None for feld in ("acknowledged_at", "acknowledged_by")
+        ):
+            raise ValueError(
+                "`acknowledged_at` und `acknowledged_by` entstehen erst beim Quittieren "
+                "und dürfen beim Anlegen nicht mitgesendet werden"
+            )
+        return data
 
 
 class AlarmRead(_ReadBase):

@@ -250,3 +250,74 @@ async def test_supervising_roles_may_record_for_others(
 
     assert response.status_code == 201, response.text
     assert response.json()["performed_by"] == pseudonymizer.tokenize_worker("4711")
+
+
+# --------------------------------------------------------------------------- #
+#  alarms — eine Quittierung entsteht nie beim Anlegen
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("role", ["worker", "shift_lead", "technician", "manager"])
+@pytest.mark.parametrize(
+    "quittierung",
+    [
+        {"acknowledged_at": "2026-12-30T08:00:00+00:00"},
+        {"acknowledged_by": "4711"},
+    ],
+    ids=["zeitpunkt", "person"],
+)
+async def test_alarm_cannot_be_created_as_acknowledged(
+    client: AsyncClient,
+    auth_headers_for: AuthHeaders,
+    grant_machine_scope: Callable[[str, int], Awaitable[None]],
+    role: str,
+    quittierung: dict[str, str],
+) -> None:
+    """Quittieren heißt „ein Mensch hat das behandelt" — das gilt nie ab Entstehung.
+
+    Beide Felder EINZELN: `acknowledged_at` allein nimmt den Alarm aus den offenen
+    Warnungen, `acknowledged_by` allein schreibt die Quittierung einer Person zu.
+    Für JEDE Rolle, weil auch eine berechtigte Quittierung einen Prüfeintrag
+    braucht, und den schreibt nur die Quittier-Route.
+
+    Die Maschine ist zugewiesen, damit nicht der Maschinen-Ausschnitt zuerst greift.
+    """
+    email = f"bind-al-{role}@foreman.de"
+    headers = await auth_headers_for(email, role)
+    machine_id = await _sichtbare_maschine(client, auth_headers_for, email, grant_machine_scope)
+
+    response = await client.post(
+        "/api/v1/alarms",
+        json={
+            "machine_id": machine_id,
+            "severity": "emergency",
+            "category": "safety",
+            **quittierung,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422, response.text
+    # Der Grund wird mitgeprüft: Ein 422 aus einer anderen Regel wäre kein Beleg.
+    assert next(iter(quittierung)) in response.json()["detail"][0]["msg"]
+    alarme = await client.get("/api/v1/alarms", headers=headers)
+    assert alarme.json() == [], "der abgewiesene Alarm wurde trotzdem gespeichert"
+
+
+async def test_worker_alarm_without_acknowledgement_is_open(
+    client: AsyncClient,
+    auth_headers_for: AuthHeaders,
+    grant_machine_scope: Callable[[str, int], Awaitable[None]],
+) -> None:
+    """Gegenprobe: Melden bleibt jedem erlaubt, und der Alarm ist offen."""
+    email = "bind-al-offen@foreman.de"
+    headers = await auth_headers_for(email, "worker")
+    machine_id = await _sichtbare_maschine(client, auth_headers_for, email, grant_machine_scope)
+
+    response = await client.post(
+        "/api/v1/alarms",
+        json={"machine_id": machine_id, "severity": "emergency", "category": "safety"},
+        headers=headers,
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["acknowledged_at"] is None
+    assert response.json()["acknowledged_by"] is None
