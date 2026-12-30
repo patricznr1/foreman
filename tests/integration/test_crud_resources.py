@@ -148,8 +148,10 @@ async def test_maintenance_event_performed_by_is_tokenized(auth_client: AsyncCli
     assert performed_by == _EXPECTED.tokenize_worker("123")
 
 
-# --- alarms: acknowledged_by → HMAC-Token; Nothalt-Felder vorhanden (§8) ---
-async def test_alarm_acknowledged_by_is_tokenized(auth_client: AsyncClient) -> None:
+# --- alarms: Nothalt-Felder vorhanden (§8) ---
+# Die Tokenisierung von acknowledged_by prüft test_drift_hitl_ack.py an der einzigen
+# Route, die das Feld setzt; dass Anlegen es abweist, prüft test_authorship_binding.py.
+async def test_alarm_nothalt_wird_angelegt(auth_client: AsyncClient) -> None:
     machine_id = await _create_machine(auth_client)
     r = await auth_client.post(
         "/api/v1/alarms",
@@ -157,13 +159,10 @@ async def test_alarm_acknowledged_by_is_tokenized(auth_client: AsyncClient) -> N
             "machine_id": machine_id,
             "severity": "emergency",
             "category": "safety",
-            "acknowledged_by": "55",
         },
     )
     assert r.status_code == 201
     body = r.json()
-    assert body["acknowledged_by"] == _EXPECTED.tokenize_worker("55")
-    assert body["acknowledged_by"] != "55"
     assert body["severity"] == "emergency" and body["category"] == "safety"
 
 

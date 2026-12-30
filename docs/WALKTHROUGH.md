@@ -4,7 +4,7 @@
 >
 > **Spielregel:** Dieses Dokument wächst mit dem Code. Jeder Commit, der etwas baut, ergänzt hier den passenden Abschnitt — im selben Commit. So kann die Erklär-Doku nicht von der Realität abdriften.
 
-**Stand:** 2026-12-29 · Enthält das F2-Fundament (Skeleton, Schema, Migrationen, Auth, Datenschutz, Substrat-Smoke), F3 (Datenakquise & Adapterschicht), F4 (Drift-Reasoner), F-LLM (Modell-Gateway), F6 (Ereignisketten-Reasoner), F-SEM (semantische Notiz-Suche und Archiv über vier Quellen), F-PRED (Ausfallvorhersage), F-REC (LLM-Werker-Empfehlung), F7 (MCP-Schnittstelle), F5 (Dashboard-Backend und Live-Push), F5-FE (die gebauten Sektionen A–E, H–J samt Maschinenkarte und 3D-Synoptik), Sektion I (Audit-Trail und Topologie, Backend und Frontend), die Spiegelung ins Gedächtnis (seit August 2026), das Aussagen-Register und den Betrieb der Vorführinstanz auf dem eigenen Server. Nicht gebaut und hier nur benannt: der vierte Reasoner (Wartungszyklen) und die Sektionen F (Wartung) und G (Belastung).
+**Stand:** 2026-12-30 · Enthält das F2-Fundament (Skeleton, Schema, Migrationen, Auth, Datenschutz, Substrat-Smoke), F3 (Datenakquise & Adapterschicht), F4 (Drift-Reasoner), F-LLM (Modell-Gateway), F6 (Ereignisketten-Reasoner), F-SEM (semantische Notiz-Suche und Archiv über vier Quellen), F-PRED (Ausfallvorhersage), F-REC (LLM-Werker-Empfehlung), F7 (MCP-Schnittstelle), F5 (Dashboard-Backend und Live-Push), F5-FE (die gebauten Sektionen A–E, H–J samt Maschinenkarte und 3D-Synoptik), Sektion I (Audit-Trail und Topologie, Backend und Frontend), die Spiegelung ins Gedächtnis (seit August 2026), das Aussagen-Register und den Betrieb der Vorführinstanz auf dem eigenen Server. Nicht gebaut und hier nur benannt: der vierte Reasoner (Wartungszyklen) und die Sektionen F (Wartung) und G (Belastung).
 
 > **Wo die Spielregel trägt:** Der Push-Hook `.claude/hooks/pre-push-walkthrough.py` sperrt seit dem 07.09.2026 jeden `git push`, der Anwendungscode ohne Nachtrag in diesem Dokument mitbringt — mit dem Ausweg `# Walkthrough-Ausnahme: <grund>` für Änderungen, die nichts Neues erklären. Seit dem 28.12.2026 zählt auch ein Commit mit, der im selben Befehl vor dem Push entsteht. Anlass: zwanzig Code-Commits zwischen dem 28.08. und dem 07.09.2026, kein einziger Nachtrag.
 
@@ -94,6 +94,8 @@ Stellt für jede Stammdaten- und Ereignis-Ressource Anlegen, Auflisten und Einze
 
 **Warum existiert es / wo sitzt es?**
 Die fachliche Oberfläche der Plattform. Bei Wartungen, Alarmen und Schichtberichten greifen die Schreibpfade automatisch die Datenschutz-Schicht: Personen-Felder werden tokenisiert, Schichtbericht-Texte maskiert.
+
+Ein Alarm entsteht immer unquittiert. Wer beim Anlegen eine Quittierung mitschickt, bekommt eine Ablehnung (422), denn quittieren darf nur, wer die Rolle dafür hat, unter eigenem Namen und mit Prüfeintrag.
 
 ### Ingestion-Endpunkt (`api/routers/readings.py`)
 
